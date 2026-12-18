@@ -272,7 +272,7 @@ function boot(callerSignal) {
       if (!attached) startIdle();
       return vm;
     } catch (error) {
-      try { await instance.stop(); } catch { /* instance already stopped */ }
+      try { await instance.stop(); } catch { /* noop */ }
       if (vm === current) {
         current = null;
         if (gen === generation) state = 'stopped';
@@ -414,7 +414,7 @@ export async function stopVM(term = null, source = 'api') {
   setV86InputHandler(null);
   setMode('local');
   if (vm?.instance) {
-    try { await vm.instance.stop(); } catch { /* instance already stopped */ }
+    try { await vm.instance.stop(); } catch { /* noop */ }
   }
   if (source === 'idle') {
     vmNotice = 'VM stopped after 5 minutes detached — guest state was in memory only and is gone.';

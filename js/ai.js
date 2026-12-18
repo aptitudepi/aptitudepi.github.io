@@ -32,11 +32,8 @@ let activeModel = 0;
 let pipeline = null;
 let pipelineLoading = false;
 
-// WAVE 10 trustworthy AI: three explicit modes behind a first-run picker.
-// (a) Quick answer = Cloud Qwen default; (b) On this device = private local
-// opt-in; (c) Terminal controls = tool-allowlist explainer (cloud backend).
-// The choice persists in localStorage; the first `ai` call with no saved
-// mode opens the picker instead of generating (nothing is sent).
+// WAVE 10 trustworthy AI: explicit cloud, local, and terminal-control modes,
+// persisted in localStorage; an unset first `ai` call opens the picker.
 const AI_MODE_KEY = 'dvxb_ai_mode_v1';
 const AI_LOCAL_MODEL_KEY = 'dvxb_ai_local_model_v1';
 const AI_CLOUD_MODEL_KEY = 'dvxb_ai_cloud_model_v1';
@@ -136,11 +133,8 @@ function printCloudDisclosure(term) {
   term.writeln(`\x1b[2m${CLOUD_DISCLOSURE_LINE}\x1b[0m`);
 }
 
-// Last cloud-failure prompt, stored as an immutable snapshot (a fresh String
-// copy that is never mutated) so `ai retry` replays the exact prompt.
-// Guarded by aiGenerationInflight so a replay never runs parallel to an
-// in-flight generation (no double-bill); the foreground runner serializes ai
-// runs, and this flag is the second line of defence for any direct call.
+// Last cloud-failure prompt snapshot for `ai retry`; replay is guarded by
+// aiGenerationInflight so it can never double-run or double-bill.
 let lastFailedPromptSnapshot = null;
 let aiGenerationInflight = false;
 
@@ -165,9 +159,7 @@ function showAiRetryAffordance(term) {
   term.writeln('\x1b[2mRetry available — type `ai retry` to replay the exact prompt\x1b[0m');
 }
 
-// Set while a local model downloads; the chip-bar Cancel button (and the
-// progress view) goes through requestLocalDownloadCancel so mode + size +
-// progress + cancel stay one interaction with no second confirm prompt.
+// Local model download state; chip-bar Cancel calls requestLocalDownloadCancel.
 let localDownloadCanceller = null;
 
 function requestLocalDownloadCancel() {
@@ -275,10 +267,8 @@ Examples:
 Real-Time / Time Queries: If asked about current time/date, state that you operate within the current portfolio timeline (2026).
 Answer concisely, accurately, and naturally based on the baseline profile, memory history, and retrieved context below.`;
 
-// Small local models (≤1.5B, e.g. Qwen2.5-0.5B) drown in the full brief above
-// — long instructions + tool-call docs + history push CV details out of their
-// effective working memory, so they ramble instead of answering from context.
-// They get a compact brief (context only, no memory, no tool docs) instead.
+// Small local models (≤1.5B) drown in the full brief; they get a compact
+// brief (context only, no memory, no tool docs) instead.
 const LOCAL_SYSTEM_PROMPT = "You are Devkumar Banerjee's portfolio assistant on dvxb.io. Answer briefly and ONLY from the context below. If the answer is not in the context, say you don't know. Do not emit tool tags.";
 
 function processToolCalls(fullText, term) {
@@ -300,14 +290,10 @@ function processToolCalls(fullText, term) {
   return cleanText;
 }
 
-// Commands the assistant may invoke via [[TOOL: exec("…")]]. Read-only /
-// display-only by design: anything that boots a VM (vm), recurses into the
-// model (ai/llm), mutates settings (ai-model), opens arbitrary-URL iframes
-// (md), posts publicly (wall with a message) or wipes the screen (clear) is
-// refused. Model output is untrusted (prompt injection via RAG context, web
-// results or memory), so this is default-deny. `wall` is allowed only bare
-// (read the guestbook, don't post). Names come from the single command
-// registry (js/commands.js); the bare-only exception is `wall` alone.
+// Display-tool allowlist for [[TOOL: exec("…")]]: read-only commands only.
+// Anything that boots a VM, recurses into AI, changes settings, opens URL
+// iframes, posts to the wall, or clears the screen is refused (default-deny).
+// Model output is untrusted; names come from js/commands.js, `wall` is bare-only.
 const TOOL_ALLOWLIST = new Set(TOOL_ALLOWLIST_NAMES);
 
 function toolAllowed(raw) {
@@ -513,7 +499,6 @@ async function streamGroq(prompt, context, term, runSignal) {
 function confirmGuestToolConsent(requests) {
   if (typeof window === 'undefined' || typeof window.confirm !== 'function') return false;
   try {
-    // Deliberate modal consent for guest workspace reads.
     // skipcq: JS-0052
     return window.confirm(buildGuestToolConsentMessage(requests, AI_GUEST_PROVIDER));
   } catch {
@@ -610,8 +595,6 @@ async function streamLocal(pipelineHandle, prompt, context, term, runSignal) {
     }
   });
 
-  // Compact brief for small local models (see LOCAL_SYSTEM_PROMPT): full
-  // baseline + history + tool docs bury the retrieved CV chunks.
   const fullPrompt = `<|im_start|>system\n${LOCAL_SYSTEM_PROMPT}\n\nRetrieved Context:\n${context}<|im_end|>\n<|im_start|>user\n${prompt}<|im_end|>\n<|im_start|>assistant\n`;
 
   await pipelineHandle(fullPrompt, {
@@ -632,8 +615,7 @@ async function streamLocal(pipelineHandle, prompt, context, term, runSignal) {
   processToolCalls(localAnswer, term);
 }
 
-// The `fx` TUI shares the same on-device pipeline as `ai`. Groq's gpt-oss
-// models use native tool calls; local ONNX models use a constrained JSON tool
+// The fx TUI shares this on-device pipeline; local models use a JSON tool
 // adapter because Transformers.js does not expose provider tool-call parsing.
 
 function localToolPrompt(tools) {
@@ -956,10 +938,8 @@ async function resolveAiModeChoice(choiceDigit, term, runSignal) {
   }
 }
 
-// HTML chip bar beneath the terminal — terminal-chrome styling (monospace,
-// glass/border tokens), real <button>s so Tab/Enter work natively. Created
-// only in the pending-choice state (plus `ai details` re-opens); shell
-// purists never see chrome otherwise because the node is removed on choice.
+// HTML chip bar beneath the terminal: real <button>s for Tab/Enter, created
+// only while a choice is pending (or `ai details`) and removed after.
 const AI_CHIPBAR_ID = 'ai-mode-chipbar';
 
 function findTerminalHost() {
