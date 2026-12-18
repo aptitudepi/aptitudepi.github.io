@@ -6,7 +6,6 @@
 import { setMode, setFxAbortHandler, getTerm } from '../js/terminal.js';
 
 const WORKER_BASE = 'https://0.supernovadkb.workers.dev/ai/v1';
-const MODEL = 'qwen/qwen3.8-27b';
 // Qwen3.8 answers chat well but often misuses the shell tool; Groq's gpt-oss
 // emits correct native tool_calls off-stream, so coding turns use it.
 const TOOL_MODEL = 'openai/gpt-oss-120b';
@@ -191,7 +190,7 @@ function gatewayStream(upstream) {
           const { done, value } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
-          let boundary;
+          let boundary = -1;
           while ((boundary = buffer.indexOf('\n\n')) >= 0) {
             const event = buffer.slice(0, boundary);
             buffer = buffer.slice(boundary + 2);
@@ -199,7 +198,7 @@ function gatewayStream(upstream) {
               if (!line.startsWith('data:')) continue;
               const data = line.slice(5).trim();
               if (!data || data === '[DONE]') continue;
-              let chunk;
+              let chunk = null;
               try { chunk = JSON.parse(data); } catch { continue; }
               const choice = chunk.choices?.[0];
               handleDelta(choice?.delta);
@@ -241,7 +240,7 @@ function gatewayStream(upstream) {
       } catch (error) {
         controller.error(error);
       } finally {
-        try { reader.releaseLock(); } catch {}
+        try { reader.releaseLock(); } catch { /* reader already released */ }
       }
     },
     cancel() {
@@ -293,7 +292,6 @@ function localStreamResponse(body, ai, init) {
         controller.error(error);
       }
     },
-    cancel() {},
   }), {
     status: 200,
     headers: { 'content-type': 'text/event-stream' },
@@ -351,7 +349,7 @@ async function runFxTui(term, runSignal, { workspace = null, prompt = '' } = {})
   }
   setMode('fx');
   let runtime = null;
-  const abort = () => { try { runtime?.abort(); } catch {} };
+  const abort = () => { try { runtime?.abort(); } catch { /* abort is best-effort */ } };
   const onAbort = () => abort();
   runSignal?.addEventListener('abort', onAbort, { once: true });
   setFxAbortHandler(abort);
@@ -367,7 +365,7 @@ async function runFxTui(term, runSignal, { workspace = null, prompt = '' } = {})
       fetch: createGatewayFetch(),
       configStore: {
         get(id) { try { return localStorage.getItem(`fx.core.config.${id}`); } catch { return null; } },
-        set(id, value) { try { localStorage.setItem(`fx.core.config.${id}`, value); } catch {} },
+        set(id, value) { try { localStorage.setItem(`fx.core.config.${id}`, value); } catch { /* storage unavailable */ } },
       },
       openUrl: () => false,
       onEvent(event) {
@@ -378,7 +376,13 @@ async function runFxTui(term, runSignal, { workspace = null, prompt = '' } = {})
     if (prompt) runtime.write(`${prompt}\r`);
     await runtime.exited;
   } catch (error) {
-    const message = String(error?.message ?? error).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');
+    const message = Array.from(String(error?.message ?? error))
+      .filter((character) => {
+        if (character === '\t' || character === '\n' || character === '\r') return true;
+        const code = character.charCodeAt(0);
+        return code >= 0x20 && code !== 0x7f;
+      })
+      .join('');
     console.error('fx-tui:', message);
     term.writeln(`${FX_ERR}fx: ${message}${RESET}`);
   } finally {

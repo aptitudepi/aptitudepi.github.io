@@ -1,7 +1,9 @@
 version = 1
 
 exclude_patterns = [
-  "assets/v86/**"
+  "assets/v86/**",
+  "assets/v86_64/**",
+  "assets/libfx/**"
 ]
 
 [[analyzers]]
