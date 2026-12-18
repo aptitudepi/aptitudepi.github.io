@@ -45,7 +45,7 @@ function validatePath(raw, { allowRoot = false } = {}) {
 }
 
 function shellQuote(value) {
-  return `'${String(value).replace(/'/g, `'\\''`)}'`;
+  return `'${String(value).replace(/'/g, "'\\''")}'`;
 }
 
 export async function runReadOnlyGuestTool({ op, path = '', signal = null, host = null } = {}) {

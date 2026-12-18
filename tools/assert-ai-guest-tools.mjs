@@ -172,7 +172,7 @@ for (const [text, label] of [
   const outcome = await executeGuestToolRequests({
     requests: [{ op: 'status', path: '' }, { op: 'ls', path: '' }],
     consent: () => false,
-    runTool: async () => { calls += 1; return { ok: true, output: 'ready' }; },
+    runTool: () => { calls += 1; return { ok: true, output: 'ready' }; },
   });
   check(outcome.declined === true && calls === 0, 'declined consent executes nothing');
 }
@@ -181,7 +181,7 @@ for (const [text, label] of [
   const outcome = await executeGuestToolRequests({
     requests: [{ op: 'status', path: '' }, { op: 'ls', path: '' }],
     consent: () => true,
-    runTool: async (request) => { seen.push(request); return { ok: true, output: 'ready' }; },
+    runTool: (request) => { seen.push(request); return { ok: true, output: 'ready' }; },
   });
   check(outcome.declined === false && seen.length === 2, 'accepted consent executes bounded requests');
   check(seen.every((request) => ['status', 'ls', 'cat'].includes(request.op)), 'dispatcher only sees read-only ops');
@@ -190,7 +190,7 @@ for (const [text, label] of [
   const outcome = await executeGuestToolRequests({
     requests: [{ op: 'status', path: '' }],
     consent: () => true,
-    runTool: async () => ({ ok: false, code: 'vm-stopped', output: '' }),
+    runTool: () => ({ ok: false, code: 'vm-stopped', output: '' }),
   });
   check(outcome.results[0].result.code === 'vm-stopped', 'VM-unavailable result is returned to the model');
 }
@@ -198,7 +198,7 @@ for (const [text, label] of [
   const outcome = await executeGuestToolRequests({
     requests: [{ op: 'status', path: '' }],
     consent: () => true,
-    runTool: async () => ({ ok: false, code: 'busy', output: '' }),
+    runTool: () => ({ ok: false, code: 'busy', output: '' }),
   });
   check(outcome.results[0].result.code === 'busy', 'busy guest bridge result is returned to the model');
 }
@@ -208,7 +208,7 @@ for (const [text, label] of [
   await expectAbort(executeGuestToolRequests({
     requests: [{ op: 'status', path: '' }],
     consent: () => true,
-    runTool: async () => ({ ok: true, output: 'ready' }),
+    runTool: () => ({ ok: true, output: 'ready' }),
     signal: controller.signal,
   }), 'aborted guest tool execution stops');
 }

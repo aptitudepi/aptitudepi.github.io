@@ -58,7 +58,7 @@ function loadScript(url) {
   });
 }
 
-async function loadEngine() {
+function loadEngine() {
   if (Engine) return Engine;
   if (!enginePromise) {
     enginePromise = (async () => {
@@ -86,7 +86,7 @@ function startIdle() {
   clearIdle();
   if (state !== 'running' || attached || idleHolds > 0) return;
   idleDeadline = Date.now() + VM_IDLE_STOP_MS;
-  idleTimer = setTimeout(() => { void stopVM(null, 'idle'); }, VM_IDLE_STOP_MS);
+  idleTimer = setTimeout(() => { stopVM(null, 'idle'); }, VM_IDLE_STOP_MS);
 }
 
 export function holdVmIdle() {
@@ -204,7 +204,7 @@ function createWorkspace(vm) {
     exec(args) {
       const run = () => execInState(vm, args);
       const next = chain.then(run, run);
-      chain = next.then(() => {}, () => {});
+      chain = next.then(() => undefined, () => undefined);
       return next;
     },
     async readFile({ path, signal } = {}) {
@@ -219,7 +219,7 @@ function createWorkspace(vm) {
   };
 }
 
-async function boot(callerSignal) {
+function boot(callerSignal) {
   if (state === 'running') return current;
   if (state === 'booting' && bootPromise) return bootPromise;
   const gen = ++generation;
@@ -272,7 +272,7 @@ async function boot(callerSignal) {
       if (!attached) startIdle();
       return vm;
     } catch (error) {
-      try { await instance.stop(); } catch {}
+      try { await instance.stop(); } catch { /* instance already stopped */ }
       if (vm === current) {
         current = null;
         if (gen === generation) state = 'stopped';
@@ -354,7 +354,7 @@ export async function attachVM(term, runSignal) {
   current.send('\n');
   return false;
 }
-export async function detachVM() {
+export function detachVM() {
   const term = getTerm();
   flushConsole();
   if (state === 'stopped') {
@@ -384,7 +384,7 @@ export function bootDetachedVM(term) {
     return true;
   }
   term?.writeln('\x1b[38;2;100;140;200mBooting Linux detached — `vm` attaches when ready; `vm stop` cancels.\x1b[0m');
-  void boot(null).catch((error) => {
+  boot(null).catch((error) => {
     if (!isAbortError(error)) term?.writeln(`\x1b[38;2;220;80;80mVM boot failed: ${error.message}\x1b[0m`);
   });
   return true;
@@ -414,7 +414,7 @@ export async function stopVM(term = null, source = 'api') {
   setV86InputHandler(null);
   setMode('local');
   if (vm?.instance) {
-    try { await vm.instance.stop(); } catch {}
+    try { await vm.instance.stop(); } catch { /* instance already stopped */ }
   }
   if (source === 'idle') {
     vmNotice = 'VM stopped after 5 minutes detached — guest state was in memory only and is gone.';

@@ -513,6 +513,8 @@ async function streamGroq(prompt, context, term, runSignal) {
 function confirmGuestToolConsent(requests) {
   if (typeof window === 'undefined' || typeof window.confirm !== 'function') return false;
   try {
+    // Deliberate modal consent for guest workspace reads.
+    // skipcq: JS-0052
     return window.confirm(buildGuestToolConsentMessage(requests, AI_GUEST_PROVIDER));
   } catch {
     return false;
@@ -647,7 +649,7 @@ function parseLocalToolCall(text) {
   const start = cleaned.indexOf('{');
   const end = cleaned.lastIndexOf('}');
   if (start < 0 || end <= start) return null;
-  let parsed;
+  let parsed = null;
   try { parsed = JSON.parse(cleaned.slice(start, end + 1)); } catch { return null; }
   const name = parsed?.tool ?? parsed?.name ?? parsed?.tool_name;
   if (name !== 'shell') return null;
@@ -678,14 +680,7 @@ export function getAiBackendInfo() {
   };
 }
 
-export async function streamLocalChatCompletion(messages, { signal, onDelta, tools } = {}) {
-  const model = MODELS[activeModel];
-  if (model.mode !== 'local') return null;
-  const pipelineHandle = await loadPipeline(null, { runSignal: signal });
-  if (!pipelineHandle || pipelineHandle === 'groq') throw new Error('the on-device model is not ready');
-  const { TextStreamer } = await import('@huggingface/transformers');
-  const tokenizer = pipelineHandle.tokenizer;
-  const useTools = Array.isArray(tools) && tools.length > 0;
+function localMessagesForPrompt(messages) {
   const textMessages = [];
   for (const message of messages) {
     if (message.role === 'system' || message.role === 'user') {
@@ -694,34 +689,52 @@ export async function streamLocalChatCompletion(messages, { signal, onDelta, too
         content: typeof message.content === 'string' ? message.content : JSON.stringify(message.content ?? ''),
       });
     } else if (message.role === 'assistant') {
-      const text = typeof message.content === 'string' ? message.content : '';
-      if (text) textMessages.push({ role: 'assistant', content: text });
-      if (Array.isArray(message.tool_calls)) {
-        for (const call of message.tool_calls) {
-          textMessages.push({
-            role: 'assistant',
-            content: `Called tool ${call?.function?.name ?? 'shell'} with ${call?.function?.arguments ?? '{}'}.`,
-          });
-        }
-      }
+      addAssistantLocalMessage(textMessages, message);
     } else if (message.role === 'tool') {
       const content = typeof message.content === 'string' ? message.content : JSON.stringify(message.content ?? '');
       textMessages.push({ role: 'user', content: `Tool result for ${message.tool_call_id ?? 'shell'}:\n${content}` });
     }
   }
-  if (useTools) {
+  return textMessages;
+}
+
+function addAssistantLocalMessage(textMessages, message) {
+  const text = typeof message.content === 'string' ? message.content : '';
+  if (text) textMessages.push({ role: 'assistant', content: text });
+  if (!Array.isArray(message.tool_calls)) return;
+  for (const call of message.tool_calls) {
+    textMessages.push({
+      role: 'assistant',
+      content: `Called tool ${call?.function?.name ?? 'shell'} with ${call?.function?.arguments ?? '{}'}.`,
+    });
+  }
+}
+
+function buildLocalPrompt(tokenizer, textMessages, tools) {
+  if (Array.isArray(tools) && tools.length > 0) {
     const firstNonSystem = textMessages.findIndex((message) => message.role !== 'system');
     textMessages.splice(firstNonSystem < 0 ? textMessages.length : firstNonSystem, 0, {
       role: 'system',
       content: localToolPrompt(tools),
     });
   }
-  let prompt;
   try {
-    prompt = tokenizer.apply_chat_template(textMessages, { tokenize: false, add_generation_prompt: true });
+    return tokenizer.apply_chat_template(textMessages, { tokenize: false, add_generation_prompt: true });
   } catch {
-    prompt = `${textMessages.map((message) => `<|im_start|>${message.role}\n${message.content}<|im_end|>`).join('\n')}\n<|im_start|>assistant\n`;
+    return `${textMessages.map((message) => `<|im_start|>${message.role}\n${message.content}<|im_end|>`).join('\n')}\n<|im_start|>assistant\n`;
   }
+}
+
+export async function streamLocalChatCompletion(messages, { signal, onDelta, tools } = {}) {
+  const model = MODELS[activeModel];
+  if (model.mode !== 'local') return null;
+  const pipelineHandle = await loadPipeline(null, { runSignal: signal });
+  if (!pipelineHandle || pipelineHandle === 'groq') throw new Error('the on-device model is not ready');
+  const { TextStreamer } = await import('@huggingface/transformers');
+  const tokenizer = pipelineHandle.tokenizer;
+  const useTools = Array.isArray(tools) && tools.length > 0;
+  const textMessages = localMessagesForPrompt(messages);
+  const prompt = buildLocalPrompt(tokenizer, textMessages, tools);
   let text = '';
   const streamer = new TextStreamer(tokenizer, {
     skip_prompt: true,

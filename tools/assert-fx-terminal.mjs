@@ -63,7 +63,7 @@ const MIME = {
   '.txt': 'text/plain; charset=utf-8',
 };
 const site = createServer((request, response) => {
-  let pathname;
+  let pathname = '';
   try {
     pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
   } catch {
@@ -170,7 +170,7 @@ try {
       const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
       target = list.find((entry) => entry.type === 'page');
       if (target) break;
-    } catch {}
+    } catch { /* retry until CDP is up */ }
     await sleep(200);
   }
   if (!target) throw new Error('no CDP page target');
@@ -219,7 +219,7 @@ try {
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? 'evaluate failed');
     return result.result?.value;
   };
-  const termText = async () => evaluate(`(async () => {
+  const termText = () => evaluate(`(async () => {
     const mod = await import(new URL('/js/terminal.js', location.origin).href);
     const term = mod.getTerm();
     if (!term) return '';
@@ -262,12 +262,12 @@ try {
 
   let ready = false;
   for (let attempt = 0; attempt < 180; attempt += 1) {
-    ready = Boolean(await evaluate(`Boolean(document.querySelector('.xterm-helper-textarea'))`).catch(() => false));
+    ready = Boolean(await evaluate('Boolean(document.querySelector(\'.xterm-helper-textarea\'))').catch(() => false));
     if (ready && (await termText()).includes('❯')) break;
     await sleep(500);
   }
   check(ready, 'terminal booted to a shell prompt');
-  await evaluate(`document.querySelector('.xterm-helper-textarea').focus()`);
+  await evaluate('document.querySelector(\'.xterm-helper-textarea\').focus()');
   await sleep(500);
 
   await typeLine('fx');
@@ -318,8 +318,8 @@ try {
   failures += 1;
   process.stderr.write(`FAIL: ${error?.stack ?? error}\n`);
 } finally {
-  try { ws?.close(); } catch {}
-  try { browser?.kill(); } catch {}
+  try { ws?.close(); } catch { /* socket already closed */ }
+  try { browser?.kill(); } catch { /* browser already exited */ }
   site.close();
   fake.close();
 }

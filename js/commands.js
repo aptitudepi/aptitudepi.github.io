@@ -1448,7 +1448,7 @@ function runMatrixCommand(term) {
   return;
 }
 function shellQuotePath(value) {
-  return `'${String(value ?? '').replace(/'/g, `'\\''`)}'`;
+  return `'${String(value ?? '').replace(/'/g, "'\\''")}'`;
 }
 
 function fxWorkspacePath(value) {
@@ -1503,7 +1503,7 @@ async function runFxCommand(term, args, runSignal) {
     return true;
   }
   const prompt = args.join(' ').trim();
-  let workspace;
+  let workspace = null;
   try {
     workspace = await vm.ensureVmWorkspace(term, runSignal);
   } catch (error) {
