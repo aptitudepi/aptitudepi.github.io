@@ -12,7 +12,6 @@ import {
   AI_GUEST_MAX_TOTAL_RESULT_BYTES,
   AI_GUEST_QUERY_PATTERN,
   buildGuestToolConsentMessage,
-  describeGuestToolRequest,
   executeGuestToolRequests,
   formatGuestToolDisplay,
   formatGuestToolResultForModel,
@@ -215,7 +214,7 @@ for (const [text, label] of [
 }
 
 // ── Bridge-side allowlist ─────────────────────────────────────────────────
-const { VmGuestError, runReadOnlyGuestTool } = await import('../js/vm-guest.js');
+const { runReadOnlyGuestTool } = await import('../js/vm-guest.js');
 const { TOOL_ALLOWLIST_NAMES } = await import('../js/commands.js');
 check(!TOOL_ALLOWLIST_NAMES.includes('fx') && !TOOL_ALLOWLIST_NAMES.includes('vm'), 'display allowlist still excludes fx/vm');
 await expectCode(Promise.resolve().then(() => runReadOnlyGuestTool({ op: 'run' })), 'unsupported-op', 'run is not an AI guest op');
@@ -246,6 +245,7 @@ check(aiSource.includes("processToolCalls(fullResponse, term)"), 'answer-only di
 check(aiSource.includes('processToolCalls'), 'display-command executor remains present');
 check(guestSource.includes('AI_GUEST_ALLOWED_OPS'), 'guest module declares an AI guest op allowlist');
 check(guestSource.includes("['status', 'ls', 'cat']"), 'guest AI allowlist is status/ls/cat only');
+check(vmSource.includes('runReadOnlyGuestTool as runGuestTool'), 'vm64 wires the read-only guest tool bridge');
 check(!guestSource.includes('op === \'run\'') && !guestSource.includes('op: \'run\''), 'no run path in the AI guest module');
 check(!commandsSource.includes('vmbridge') && !TOOL_ALLOWLIST_NAMES.includes('fx'), 'the 32-bit vmbridge is gone and fx stays outside the AI display allowlist');
 check(packageJson.scripts?.['assert:ai-guest'] === 'node tools/assert-ai-guest-tools.mjs', 'package script is registered');

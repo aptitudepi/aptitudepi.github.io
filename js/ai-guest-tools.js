@@ -12,7 +12,17 @@ export const AI_GUEST_QUERY_PATTERN = /\b(guests?|vm|virtual machine|linux|works
 
 const OPS = new Set(['status', 'ls', 'cat']);
 const SEGMENT_PATTERN = /^[A-Za-z0-9._-]+$/;
-const CONTROL_PATTERN = /[\x00-\x1f\x7f]/;
+const ESCAPE_CHARACTER = String.fromCharCode(27);
+const BELL_CHARACTER = String.fromCharCode(7);
+const OSC_PATTERN = new RegExp(`${ESCAPE_CHARACTER}\\][^${BELL_CHARACTER}]*(?:${BELL_CHARACTER}|${ESCAPE_CHARACTER}\\\\)`, 'gu');
+const CSI_PATTERN = new RegExp(`${ESCAPE_CHARACTER}\\[[0-9;?]*[ -/]*[@-~]`, 'gu');
+function hasControlCharacter(text) {
+  for (const character of String(text)) {
+    const code = character.codePointAt(0);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
 const TAG_PATTERN = /^\[\[GUEST:\s*(\{[^{}]{0,500}\})\s*\]\]$/;
 
 export const AI_GUEST_SYSTEM_PROMPT = `Guest workspace inspection (optional, read-only, guest image only):
@@ -38,13 +48,24 @@ function truncateUtf8(text, maxBytes) {
   return { text: new TextDecoder().decode(encoded.slice(0, end)), truncated: true };
 }
 
+function stripControlCharacters(text) {
+  let cleaned = '';
+  for (const character of text) {
+    const code = character.codePointAt(0);
+    if (code === 0x09 || code === 0x0a || code === 0x0d || (code >= 0x20 && code !== 0x7f)) {
+      cleaned += character;
+    }
+  }
+  return cleaned;
+}
+
 export function sanitizeGuestOutput(text) {
-  return String(text ?? '')
+  const normalized = String(text ?? '')
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
-    .replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g, '')
-    .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
-    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');
+    .replace(OSC_PATTERN, '')
+    .replace(CSI_PATTERN, '');
+  return stripControlCharacters(normalized);
 }
 
 function neutralizeToolTags(text) {
@@ -69,7 +90,7 @@ function validateGuestPath(raw, { allowRoot = false } = {}) {
   if (raw.length > AI_GUEST_MAX_PATH_LENGTH) return { ok: false, error: `path too long (max ${AI_GUEST_MAX_PATH_LENGTH})` };
   if (raw.startsWith('/')) return { ok: false, error: 'absolute paths are not allowed' };
   if (raw.includes('\\')) return { ok: false, error: 'backslashes are not allowed' };
-  if (CONTROL_PATTERN.test(raw)) return { ok: false, error: 'control characters are not allowed' };
+  if (hasControlCharacter(raw)) return { ok: false, error: 'control characters are not allowed' };
   const rawSegments = raw.split('/');
   if (rawSegments.length > AI_GUEST_MAX_PATH_DEPTH) return { ok: false, error: `path is too deep (max ${AI_GUEST_MAX_PATH_DEPTH} segments)` };
   const segments = [];
@@ -139,7 +160,7 @@ export function parseGuestToolRequests(text) {
       rejected.push({ raw: trimmed, error: 'guest tag must be one line with a JSON object' });
       continue;
     }
-    let parsed;
+    let parsed = null;
     try {
       parsed = JSON.parse(match[1]);
     } catch {
@@ -257,7 +278,7 @@ export async function executeGuestToolRequests({ requests, runTool, consent, sig
       error.name = 'AbortError';
       throw error;
     }
-    let result;
+    let result = null;
     try {
       result = await runTool(request);
     } catch (error) {

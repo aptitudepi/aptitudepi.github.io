@@ -45,10 +45,6 @@ function abortError() {
   return new DOMException('VM cancelled', 'AbortError');
 }
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 function loadScript(url) {
   return new Promise((resolve, reject) => {
     const node = document.createElement('script');

@@ -3,7 +3,13 @@
 
 export const AI_GUEST_ALLOWED_OPS = new Set(['status', 'ls', 'cat']);
 const SEGMENT_PATTERN = /^[A-Za-z0-9._-]+$/;
-const CONTROL_PATTERN = /[\x00-\x1f\x7f]/;
+function hasControlCharacter(text) {
+  for (const character of String(text)) {
+    const code = character.codePointAt(0);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
 const MAX_PATH_LENGTH = 200;
 const MAX_PATH_DEPTH = 8;
 
@@ -23,7 +29,7 @@ function validatePath(raw, { allowRoot = false } = {}) {
   if (raw.length > MAX_PATH_LENGTH) return { ok: false, error: `path too long (max ${MAX_PATH_LENGTH})` };
   if (raw.startsWith('/')) return { ok: false, error: 'absolute paths are not allowed' };
   if (raw.includes('\\')) return { ok: false, error: 'backslashes are not allowed' };
-  if (CONTROL_PATTERN.test(raw)) return { ok: false, error: 'control characters are not allowed' };
+  if (hasControlCharacter(raw)) return { ok: false, error: 'control characters are not allowed' };
   const rawSegments = raw.split('/');
   if (rawSegments.length > MAX_PATH_DEPTH) return { ok: false, error: `path is too deep (max ${MAX_PATH_DEPTH} segments)` };
   const segments = [];
