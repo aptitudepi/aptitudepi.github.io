@@ -5,7 +5,7 @@
 // Pins the intentional invariants so future edits cannot silently drift the
 // parallel surfaces apart again:
 //   help rows <-> COMMANDS <-> completion candidates <-> allowlist names
-// plus the golden-pinned counts (36 listed commands, 34 help rows) and the
+// plus the golden-pinned counts (37 listed commands, 35 help rows) and the
 // read-only tool-allowlist security posture.
 //
 // Intentional, documented deltas (NOT drift):
@@ -14,11 +14,11 @@
 //     mode switch plus the PR1 introspection set (`host`, `changelog`,
 //     `dmesg`), PR3 `imgcat`, the PR4 `sparkline`, playground `pg`, PR15
 //     `spark`, and the `ring` easter egg execute but stay unlisted:
-//     COMMANDS keeps 36 so `help` output stays byte-identical to the goldens.
+//     COMMANDS keeps 37 so `help` output stays byte-identical to the goldens.
 //   - `google`, `ddg`, `ping` are listed but have no `help` row (as before);
 //     their one-line help lives in the registry and renders via `man`.
-//   - the AI tool allowlist deliberately excludes clear/vm/ai(+llm)/ai-model/
-//     md/devmode/guestbook/man, and allows `wall` bare only.
+//   - the AI tool allowlist deliberately excludes clear/vm/fx/ai(+llm)/
+//     ai-model/md/devmode/guestbook/man, and allows `wall` bare only.
 
 import {
   COMMANDS,
@@ -43,7 +43,7 @@ const LEGACY_ALLOWLIST = new Set([
   'ai-models', 'ai-memory', 'crt', 'noise',
 ]);
 
-const NEVER_ALLOWED = ['clear', 'vm', 'ai', 'llm', 'ai-model', 'md', 'devmode', 'guestbook', 'man'];
+const NEVER_ALLOWED = ['clear', 'vm', 'fx', 'ai', 'llm', 'ai-model', 'md', 'devmode', 'guestbook', 'man'];
 const UNLISTED_EXECUTABLE = ['llm', 'guestbook', 'man', 'projects', 'case', 'skills', 'timeline', 'export', 'background', 'host', 'changelog', 'dmesg', 'imgcat', 'sparkline', 'pg', 'spark', 'ring', 'whatis', 'apropos'];
 
 let failureCount = 0;
@@ -69,7 +69,7 @@ function makeTerm() {
 // 1. COMMANDS derives from the registry: listed names, legacy order, count 36.
 const listedNames = COMMAND_REGISTRY.filter((entry) => entry.listed).map((entry) => entry.name);
 check(JSON.stringify(listedNames) === JSON.stringify(COMMANDS), 'COMMANDS equals listed registry names in order');
-check(COMMANDS.length === 36, `COMMANDS holds 36 entries (golden pin), saw ${COMMANDS.length}`);
+check(COMMANDS.length === 37, `COMMANDS holds 37 entries (golden pin), saw ${COMMANDS.length}`);
 
 // 2. Names unique; aliases consistent both directions.
 const seenNames = new Set();
@@ -137,11 +137,11 @@ for (const entry of COMMAND_REGISTRY) {
 }
 check(!fieldProblem, 'every entry carries name/aliases/plain/category/argsSpec/examples/run');
 
-// 4. Help rows: 33 entries with helpDisplay plus the ai-web extra row:
-// 34 display rows total (golden pin), all listed, spot-checked text.
+// 4. Help rows: 34 entries with helpDisplay plus the ai-web extra row:
+// 35 display rows total (golden pin), all listed, spot-checked text.
 const helpEntries = COMMAND_REGISTRY.filter((entry) => entry.helpDisplay !== null);
 const helpRowTotal = helpEntries.length + helpEntries.reduce((total, entry) => total + entry.extraHelpRows.length, 0);
-check(helpRowTotal === 34, `help renders 34 rows (golden pin), saw ${helpRowTotal}`);
+check(helpRowTotal === 35, `help renders 35 rows (golden pin), saw ${helpRowTotal}`);
 check(helpEntries.every((entry) => entry.listed), 'every help row belongs to a listed command');
 const helpByName = new Map(helpEntries.map((entry) => [entry.name, entry]));
 check(helpByName.get('whoami')?.helpDesc === 'Display current user', 'help row whoami text pinned');
@@ -155,7 +155,7 @@ check(
   'helpPos values are dense 1..N with no gaps or duplicates',
 );
 check(COMMAND_REGISTRY.every((entry) => (entry.helpDisplay === null) === (entry.helpPos === null)), 'helpPos present exactly on help rows');
-const LEGACY_HELP_ORDER = ['whoami', 'hostname', 'date', 'uptime', 'uname [-a]', 'pwd', 'cat <file>', 'ls [path]', 'echo <text>', 'clear', 'neofetch', 'about', 'cv', 'resfetch', 'fortune', 'cowsay <msg>', 'matrix', 'vm', 'crt', 'noise', 'history', 'weather [-f] [city]', 'hn', 'md <url>', 'wall [msg]', 'ai <prompt>', 'search <q>', 'myip', 'ai-models', 'ai-model <id>', 'ai-memory', 'help', 'devmode'];
+const LEGACY_HELP_ORDER = ['whoami', 'hostname', 'date', 'uptime', 'uname [-a]', 'pwd', 'cat <file>', 'ls [path]', 'echo <text>', 'clear', 'neofetch', 'about', 'cv', 'resfetch', 'fortune', 'cowsay <msg>', 'matrix', 'vm', 'crt', 'noise', 'history', 'weather [-f] [city]', 'hn', 'md <url>', 'wall [msg]', 'ai <prompt>', 'search <q>', 'myip', 'ai-models', 'ai-model <id>', 'ai-memory', 'help', 'devmode', 'fx [prompt]'];
 const renderedOrder = [...helpEntries].sort((first, second) => first.helpPos - second.helpPos).map((entry) => entry.helpDisplay);
 check(JSON.stringify(renderedOrder) === JSON.stringify(LEGACY_HELP_ORDER), 'help row order matches the golden sequence');
 

@@ -72,7 +72,7 @@ function runGuidedCommand(commandLine) {
     return false;
   }
   if (getMode() !== 'local') {
-    activeTerm.writeln(`${SITE_MUTED}Exit Linux first (Exit Linux button), then retry your pick.${ANSI_RESET}`);
+    activeTerm.writeln(`${SITE_MUTED}Detach Linux first (Ctrl+] or the Detach Linux button), then retry your pick.${ANSI_RESET}`);
     return false;
   }
   const lineTokens = String(commandLine).trim().split(/\s+/);

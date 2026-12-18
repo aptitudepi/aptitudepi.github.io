@@ -72,8 +72,10 @@ check(buildPaletteLine(searchEntry, 'man ai') === 'search ai', 'palette carries 
 check(buildPaletteLine(resolveCommand('weather'), '') === 'weather', 'palette falls back to the row example on empty input');
 
 const vmEntry = resolveCommand('vm');
-check(vmEntry?.plain === 'Run Linux in your browser (5–15s to boot)', 'vm plain states the boot expectation');
-check(vmEntry?.helpDesc === 'Run Linux in your browser (5–15s to boot)', 'vm help states the boot expectation');
+check(vmEntry?.plain === 'Run Linux in your browser (attach, boot, stop)', 'vm plain states the lifecycle actions');
+check(vmEntry?.helpDesc === 'Run Linux in the browser (attach/boot/stop)', 'vm help states the lifecycle actions');
+check(vmEntry?.argsSpec.includes('status') && vmEntry?.argsSpec.includes('stop'), 'vm argsSpec documents status/stop');
+check(vmEntry?.allow === false, 'vm stays unlisted for the AI allowlist');
 
 let guidedProblem = false;
 for (const guidedAction of GUIDED_ACTIONS) {
@@ -86,10 +88,11 @@ for (const guidedAction of GUIDED_ACTIONS) {
 }
 check(!guidedProblem, 'every guided button command resolves via the registry');
 
-const launcherSource = readFileSync(join(SITE_ROOT, 'js', 'v86-launcher.js'), 'utf8');
+const launcherSource = readFileSync(join(SITE_ROOT, 'js', 'vm64.js'), 'utf8');
 check(launcherSource.includes('throwIfAborted'), 'VM boot checks the foreground abort signal');
 check(launcherSource.includes('Next: retry') && launcherSource.includes('or reload the page and try again'), 'VM failure path shows the retry action');
-check(launcherSource.includes('5–15s'), 'VM pre-boot line states the boot expectation');
+check(launcherSource.includes('~10s'), 'VM pre-boot line states the boot expectation');
+check(launcherSource.includes('Ctrl+]') && launcherSource.includes('Detach Linux'), 'VM copy names the detach controls');
 
 // ── BROWSER ─────────────────────────────────────────────────────────────
 function sleepMillis(durationMillis) {
@@ -254,7 +257,7 @@ async function runBrowserAsserts() {
     const stripNarration = (sliceText) => sliceText.split('\n').filter((sliceLine) => !sliceLine.includes('◈') && !sliceLine.includes('ls links')).join('\n').trim();
     check(stripNarration(typedSlice) === stripNarration(guidedSlice), 'guided Show-projects output equals typed `ls links` output');
 
-    // MODE pill syncs via setMode; Exit Linux button follows.
+    // MODE pill syncs via setMode; Detach Linux button follows.
     const pillBefore = await page.$eval('#mode-pill', (pillNode) => pillNode.textContent);
     await page.evaluate(() => window.__wave7.setMode('v86'));
     const pillLinux = await page.$eval('#mode-pill', (pillNode) => pillNode.textContent);
@@ -263,7 +266,7 @@ async function runBrowserAsserts() {
     const pillAfter = await page.$eval('#mode-pill', (pillNode) => pillNode.textContent);
     const exitHidden = await page.evaluate(() => document.getElementById('exit-vm-button').hidden);
     check(pillBefore === 'shell' && pillLinux === 'linux' && pillAfter === 'shell', `MODE pill shell→linux→shell (${pillBefore}/${pillLinux}/${pillAfter})`);
-    check(exitVisible && exitHidden, 'Exit Linux button shows only in linux mode');
+    check(exitVisible && exitHidden, 'Detach Linux button shows only in linux mode');
 
     // Ghost-only suggestions: fish-style ghost text appears, Tab accepts
     // it IDE-style, and no dropdown listbox is ever rendered.

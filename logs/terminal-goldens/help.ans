@@ -1,5 +1,5 @@
 help
-[1m[38;2;220;220;230mAvailable commands (36)[0m
+[1m[38;2;220;220;230mAvailable commands (37)[0m
 [38;2;140;140;155m────────────────────[0m
   [38;2;60;200;120mwhoami        [0m[38;2;220;220;230mDisplay current user[0m
   [38;2;60;200;120mhostname      [0m[38;2;220;220;230mShow system hostname[0m
@@ -18,7 +18,7 @@ help
   [38;2;60;200;120mfortune       [0m[38;2;220;220;230mRandom programming quote[0m
   [38;2;60;200;120mcowsay <msg>  [0m[38;2;220;220;230mCow says your message[0m
   [38;2;60;200;120mmatrix        [0m[38;2;220;220;230mToggle matrix rain overlay[0m
-  [38;2;60;200;120mvm            [0m[38;2;220;220;230mRun Linux in your browser (5–15s to boot)[0m
+  [38;2;60;200;120mvm            [0m[38;2;220;220;230mRun Linux in the browser (attach/boot/stop)[0m
   [38;2;60;200;120mcrt           [0m[38;2;220;220;230mToggle CRT scanline overlay[0m
   [38;2;60;200;120mnoise         [0m[38;2;220;220;230mToggle noise texture overlay[0m
   [38;2;60;200;120mhistory       [0m[38;2;220;220;230mShow command history[0m
@@ -35,5 +35,6 @@ help
   [38;2;60;200;120mai-memory     [0m[38;2;220;220;230mShow AI assistant conversation memory[0m
   [38;2;60;200;120mhelp          [0m[38;2;220;220;230mShow this help[0m
   [38;2;60;200;120mdevmode       [0m[38;2;220;220;230mToggle developer sidebar[0m
+  [38;2;60;200;120mfx [prompt]   [0m[38;2;220;220;230mfx coding harness (64-bit Linux VM)[0m
 
 [38;2;60;200;120mdb[0m[38;2;220;220;230m@[0m[38;2;60;190;220mdvxb.io[0m[38;2;140;140;155m [0m[38;2;80;140;250m~[0m[38;2;140;140;155m❯ [0m

@@ -10,6 +10,7 @@ ai details
 [2mThe assistant may emit [[TOOL: exec("…")]] for read-only/display commands only:[0m
   [32mwhoami, hostname, date, uptime, uname, pwd, cat, ls, echo, neofetch, resfetch, about, fortune, cowsay, help, matrix, ai-models, ai-memory, history, crt, noise, weather, hn, cv, search, google, ddg, myip, ping[0m
 [2m`wall` bare only (reads the guestbook, never posts). Anything else prints [Tool blocked]: ai/llm, ai-model, md, clear, vm, devmode, guestbook, man.[0m
+[2mguest tools (cloud only): status/ls/cat; running vm/fx VM; consent before Groq; no execution[0m
 [2mSwitch mode any time: `ai 1` quick · `ai 2` this device · `ai 3` controls[0m
 [2mCloud default sends prompt + portfolio context to Groq via Worker proxy; local runs on-device after download[0m
 

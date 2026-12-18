@@ -210,7 +210,7 @@ function submitPalette(clickedEntry) {
     ? buildPaletteLine(clickedEntry, rawLine)
     : (headEntry && lineTokens.length > 1 ? rawLine : (picked ? buildPaletteLine(picked, rawLine) : rawLine));
   if (getMode() !== 'local') {
-    showPaletteHint('Exit Linux first (Exit Linux button), then run shell commands.');
+    showPaletteHint('Detach Linux first (Ctrl+] or the Detach Linux button), then run shell commands.');
     return;
   }
   const activeTerm = getTerm();

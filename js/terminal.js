@@ -8,7 +8,7 @@ let mode = 'local';
 let inputBuffer = '';
 let bootDone = false;
 let v86InputHandler = null;
-let v86ExitBuffer = '';
+let fxAbortHandler = null;
 
 // WAVE 7 inline suggestions, ghost-only: fish-style ghost text is a pure DOM
 // overlay so the deterministic xterm golden snapshots stay byte-exact.
@@ -390,12 +390,13 @@ function cycleHistoryMatch(step) {
   renderGhostText();
 }
 
+// Ctrl+] detaches the guest to the background. Guest keys (including exit
+// and Ctrl+Z) are never intercepted: they reach Linux unchanged, where
+// `exit` only restarts the inittab shell.
 function handleV86Input(data) {
   if (mode !== 'v86') return false;
-  v86ExitBuffer = `${v86ExitBuffer}${data.toLowerCase()}`.slice(-30);
-  if (data === '\x1a' || v86ExitBuffer.includes('exit\r') || v86ExitBuffer.includes('exit\n')) {
-    v86ExitBuffer = '';
-    if (typeof window.exitVM === 'function') window.exitVM();
+  if (data === '\x1d') {
+    if (typeof window.detachVM === 'function') window.detachVM();
     return true;
   }
   if (v86InputHandler) v86InputHandler(data);
@@ -494,6 +495,10 @@ function typePrintableChars(data) {
 function handleInput(data) {
   // First keystroke freezes the live-uptime ticker (stale rows).
   stopLiveUptime();
+  if (mode === 'fx') {
+    if (data === '\x1d' && fxAbortHandler) fxAbortHandler();
+    return;
+  }
   if (handleV86Input(data)) return;
   if (handleEditingKey(data)) return;
   if (handleHistoryRecallKey(data)) return;
@@ -674,20 +679,47 @@ function startBoot() {
 
 function setV86InputHandler(handler) {
   v86InputHandler = handler;
-  if (handler) v86ExitBuffer = '';
 }
 
-function setMode(nextMode) {
+function setFxAbortHandler(handler) {
+  fxAbortHandler = handler;
+}
+
+// Shared detach/stop exit path: drop guest input, return the shell prompt.
+function returnToShellFromVm(vmStatusLabel = null) {
+  hideSuggestions();
+  inputBuffer = '';
+  setV86InputHandler(null);
+  setMode('local', vmStatusLabel);
+  if (term) writePrompt(term);
+}
+
+const VM_STATUS_TITLES = {
+  'running-attached': 'attached',
+  'running-detached': 'detached (auto-stop 5m idle)',
+  booting: 'booting',
+  stopped: 'stopped (state lost)',
+};
+
+function setMode(nextMode, vmStatusLabel = null) {
   mode = nextMode;
   if (typeof document === 'undefined') return;
   const modePill = document.getElementById('mode-pill');
   if (modePill) {
-    const pillLabel = nextMode === 'v86' ? 'linux' : 'shell';
+    const pillLabel = nextMode === 'v86' ? 'linux' : nextMode === 'fx' ? 'fx' : 'shell';
     modePill.textContent = pillLabel;
     modePill.dataset.mode = pillLabel;
     // The pill always reads shell|linux (never hidden): it sits by the
     // dvxb.io/terminal crumb as the shell indicator, flipping to linux
-    // inside the VM. Its colorcycle sync lives in css/motion.css.
+    // inside the VM. Its colorcycle sync lives in css/motion.css. The
+    // lifecycle detail lives in title/data-vm only (no extra UI).
+    if (vmStatusLabel && VM_STATUS_TITLES[vmStatusLabel]) {
+      modePill.dataset.vm = vmStatusLabel;
+      modePill.title = `Terminal mode: ${pillLabel} — ${VM_STATUS_TITLES[vmStatusLabel]}`;
+    } else {
+      delete modePill.dataset.vm;
+      modePill.title = 'Terminal mode: shell or linux';
+    }
     modePill.hidden = false;
   }
   const exitButton = document.getElementById('exit-vm-button');
@@ -697,4 +729,4 @@ function getMode() { return mode; }
 function getTerm() { return term; }
 function isBootDone() { return bootDone; }
 
-export { createTerminal, startBoot, setMode, getMode, setV86InputHandler, getTerm, isBootDone, injectAndSubmitLine, requestTerminalHostRefresh };
+export { createTerminal, startBoot, setMode, getMode, setV86InputHandler, setFxAbortHandler, getTerm, isBootDone, injectAndSubmitLine, requestTerminalHostRefresh, returnToShellFromVm };
