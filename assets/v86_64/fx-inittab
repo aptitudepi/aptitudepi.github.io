@@ -1,0 +1,4 @@
+::sysinit:/sbin/fx-sysinit
+ttyS0::respawn:/sbin/agetty --autologin root -s ttyS0 115200 vt100
+::ctrlaltdel:/sbin/reboot
+::shutdown:/bin/umount -a -r

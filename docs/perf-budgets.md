@@ -11,10 +11,15 @@ locally before pushing a wave that touches `js/`, `css/`, or `index.html`.
 
 | Asset | Measured gzip | Budget gzip | Headroom |
 |---|---|---|---|
-| `js/` total (37 modules) | 230,501 B (~225 KiB) | ≤ 233,000 B | ~1.1% |
-| `js/commands.js` (largest single module) | 43,962 B | ≤ 69,000 B | ~36% |
+| `js/` total (39 modules) | 242,627 B (~237 KiB, Node) | ≤ 245,000 B | ~1.0% |
+| `js/commands.js` (largest single module) | 44,864 B | ≤ 69,000 B | ~35% |
 | `css/` total (11 sheets) | 24,105 B (~24 KiB) | ≤ 24,300 B | ~0.8% |
 | `index.html` | 10,052 B | ≤ 10,400 B | ~3.3% |
+
+The `js/` row was re-measured 2026-12-11 after the one-VM refactor
+(Node reports 242,627 B). The `js/commands.js`
+row remains the 2026-12-08 measurement. The CSS/index rows remain the
+2026-11-26 `main` measurement.
 
 Budget history: raised 2026-10-04 for the playground wave — `js/` gained the
 lazy-loaded `pg-life.js` module (dynamic import, `pg life` only) and `css/`
@@ -29,7 +34,7 @@ Budget note (PR3, `imgcat`): the `js/` total ceiling moved 215,000 →
 ceilings are unchanged.
 
 Why totals, not per-file (except commands.js): most modules load lazily
-(`ai.js`, `devtools.js`, `wall-telemetry.js`, `v86-launcher.js` are dynamic
+(`ai.js`, `devtools.js`, `wall-telemetry.js`, `vm64.js` are dynamic
 imports; three.js/xterm/anime ride the CDN importmap), so a per-file budget
 for every module would be noise. `commands.js` is the only module big enough
 to deserve its own ceiling — it ships with the boot bundle via `shell.js`.
@@ -71,6 +76,12 @@ Budget history: feat/blog-dx (gallery carousel) bumped `css/` 23,600→24,100
 `.gallery` to the vertical stack, and the prev/next controls are fragment
 links, so the carousel costs zero JS and no-JS/RSS readers keep every photo
 stacked in document order. No new sheets, no new colours, no new tokens.
+Budget history: feat/v86_64-fx bumped `js/` 254,000→259,000: the delta was
+the original fx workspace module (now `js/vm64.js`) and the on-device
+completion bridge in `js/ai.js` — no CSS.
+Budget history: one-VM refactor lowered `js/` 259,000→245,000 after deleting
+the 32-bit launcher, image profiles, vmbridge, and workspace backup and adding
+`js/vm64.js` + `js/vm-guest.js` (Node 242,627 B).
 Budget history: feat/blog-dx (`ring` easter egg) bumped `js/commands.js`
 64,600→65,000: the delta is the unlisted registry entry + `runRingCommand`
 (ASCII art + 3 lines, no help row, no allowlist change — 36/34 goldens hold).
@@ -128,6 +139,34 @@ unlisted.
 | `blog/` per-post HTML (max per file) | ≤ 16,700 B | Worst-file ceiling over `blog/**/*.html` (shell + `__META__` + body); missing dir = 0, passes |
 | blog images total (`assets/blog/` + `images/blog/`) | ≤ 2,000,000 B | Sum over AVIF/WebP/JPEG/PNG/GIF/SVG; post images belong in those dirs so base budgets stay unaffected |
 | `blog/` generated images (step 5–6, 2026-10-12) | included in blog images total | `check-budgets.mjs` image-total also scans `blog/` for image extensions (responsive `<picture>` variants under `blog/<slug>/img/` + OG cards; HTML/RSS/JSON untouched). `.gitignore` artifact rule re-scoped to root `/blog/` so `assets/blog/` + `images/blog/` stay committable. Read-UX island JS rides inline `__SCRIPTS__` (same island-exclusion as player/search). |
+
+Budget history: feat/shared-v86-lifecycle (M1 VM lifecycle) bumped `js/`
+233,000→235,000: the launcher gained the stopped/booting/running state
+machine, attach/detach/stop/status commands, generation-gated serial,
+detached-byte accounting, and the 5-minute idle timer (no CSS). Node gzip
+measured 233,723 B while CI's Bun gzip measured 234,341 B (2026-12-07) — the
+ceiling was set from the Bun number with 659 B headroom. The `?vm-image=proto`
+opt-in added the profile resolver (+656 B Bun); the ceiling was unchanged.
+Historical note: entries below predate the one-VM refactor; the 32-bit
+launcher, image profiles, `vmbridge`, and workspace backup are removed.
+
+Budget history: M2 `vmbridge` (formerly `fx`) prototype-guest bridge (2026-12-07) raised `js/`
+235,000→241,000: the lazy `js/vm-bridge.js` host protocol/validation/polling
+module plus the `vmbridge` registry/handler. Node measures 238,595 B while CI's Bun
+gzip measures 239,228 B; the ceiling is set from the Bun number with 1,772 B
+headroom.
+
+Budget history: M3 workspace backup (2026-12-08) raised `js/`
+241,000→248,000: the lazy `js/vm-workspace.js` archive/validation/rollback
+module, the launcher workspace listing, and the `vm export`/`vm restore`
+handlers. Node measures 245,775 B while CI's Bun gzip measures 246,425 B; the
+ceiling is set from the Bun number with 1,575 B headroom.
+
+Budget history: M4 AI read-only guest tools (2026-12-08) raised `js/`
+248,000→254,000: the strict `js/ai-guest-tools.js` parser/consent/result
+module, the cloud two-pass orchestration in `js/ai.js`, and the bridge-side
+read-only dispatcher. Node measures 251,561 B while CI's Bun gzip measures
+252,253 B; the ceiling is set from the Bun number with 1,747 B headroom.
 
 Budget history: gallery fallback (2026-10-14, App Q3 evidence): blog images
 total 500,000→2,000,000 — 500k fits zero real photos (one 3024px hero ≈

@@ -9,14 +9,12 @@ import { initThermalAscii, RAMP_MIXED } from './thermal-ascii.js';
 import { initNav } from './nav.js';
 import { createTerminal, startBoot, getTerm, setMode, getMode } from './terminal.js';
 import { executeCommand, ASCII_ART } from './shell.js';
-import { bootVM } from './v86-launcher.js';
 import { initPalette, openPalette } from './palette.js';
 import { initGuided } from './guided.js';
 import { startMatrixRain, stopMatrixRain, isMatrixActive } from './matrix-rain.js';
 import { mountNavOrb } from './orb.js';
 import { initParticleBadges } from './particle-badge.js';
 
-window.bootVM = bootVM;
 window.startMatrixRain = startMatrixRain;
 window.stopMatrixRain = stopMatrixRain;
 window.isMatrixActive = isMatrixActive;
@@ -108,7 +106,7 @@ function init() {
     const exitVmButton = document.getElementById('exit-vm-button');
     if (exitVmButton) {
       exitVmButton.addEventListener('click', () => {
-        if (typeof window.exitVM === 'function') window.exitVM();
+        if (typeof window.detachVM === 'function') window.detachVM();
       });
     }
     window.__wave7 = { openPalette, setMode, getMode, getTerm };

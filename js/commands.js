@@ -1447,14 +1447,96 @@ function runMatrixCommand(term) {
   }
   return;
 }
-function runVmCommand(term, args, runSignal) {
-  term.writeln(`${SITE_MUTED}Run Linux in your browser — booting Buildroot Linux (5–15s to boot)...${ANSI_RESET}`);
-  if (typeof window.bootVM === 'function') {
-    return window.bootVM(term, runSignal);
+function shellQuotePath(value) {
+  return `'${String(value ?? '').replace(/'/g, "'\\''")}'`;
+}
+
+function fxWorkspacePath(value) {
+  const path = String(value ?? '').trim();
+  if (!path) return '/workspace';
+  return path.startsWith('/') ? path : `/workspace/${path}`;
+}
+
+async function runFxCommand(term, args, runSignal) {
+  const vm = await import('./vm64.js');
+  const subcommand = String(args[0] ?? '').toLowerCase();
+  if (subcommand === 'ls' || subcommand === 'cat') {
+    if (subcommand === 'cat' && args.length < 2) {
+      term.writeln(`${SITE_MUTED}Usage: fx cat <path>  (files live in the fx guest's /workspace)${ANSI_RESET}`);
+      return true;
+    }
+    const workspace = vm.getVmWorkspace();
+    if (!workspace) {
+      term.writeln(`${SITE_MUTED}fx workspace is not running — run \`fx\` first; its files are in the 64-bit guest.${ANSI_RESET}`);
+      return true;
+    }
+    const path = fxWorkspacePath(args.slice(1).join(' '));
+    const commandText = subcommand === 'ls' ? `ls -la ${shellQuotePath(path)}` : `cat ${shellQuotePath(path)}`;
+    const result = await workspace.exec({
+      command: commandText,
+      cwd: '/workspace',
+      timeoutMs: 15000,
+      outputLimitBytes: subcommand === 'ls' ? 64 * 1024 : 256 * 1024,
+    });
+    if (result.stdout) term.write(sanitizeTerminalText(result.stdout).replace(/\n?$/, '\n'));
+    if (result.exitCode !== 0) {
+      term.writeln(`${SITE_ERR}fx ${subcommand}: exit ${result.exitCode}${ANSI_RESET}`);
+    }
+    return true;
   }
-  term.writeln(`${SITE_ERR}VM module not loaded${ANSI_RESET}`);
-  term.writeln(`${SITE_MUTED}Next: reload the page and retry \`vm\`${ANSI_RESET}`);
-  return null;
+  if (subcommand === 'status' && args.length === 1) {
+    const status = vm.vmStatus();
+    term.writeln(status.state === 'running'
+      ? `${SITE_GREEN}fx workspace: running (shared v86_64 VM${status.attached ? ', vm console attached' : ''})${ANSI_RESET}`
+      : `${SITE_MUTED}fx workspace: stopped — \`fx\` or \`vm\` boots it${ANSI_RESET}`);
+    if (status.state === 'running') {
+      term.writeln(`${SITE_MUTED}Files live in the shared VM: \`vm\` attaches the console, \`fx ls\` / \`fx cat <path>\` inspect them.${ANSI_RESET}`);
+    }
+    return true;
+  }
+  if (subcommand === 'stop' && args.length === 1) {
+    if (vm.vmStatus().state === 'stopped') {
+      term.writeln(`${SITE_MUTED}fx workspace is not running.${ANSI_RESET}`);
+      return true;
+    }
+    await vm.stopVM(term, 'shell');
+    return true;
+  }
+  const prompt = args.join(' ').trim();
+  let workspace = null;
+  try {
+    workspace = await vm.ensureVmWorkspace(term, runSignal);
+  } catch (error) {
+    if (isAbortError(error) || runSignal?.aborted) return true;
+    term.writeln(`${SITE_ERR}fx: workspace unavailable: ${sanitizeTerminalText(error?.message ?? error)}${ANSI_RESET}`);
+    return true;
+  }
+  if (vm.vmStatus().attached) await vm.detachVM();
+  vm.holdVmIdle?.();
+  try {
+    const { runFxTui } = await import('../assets/fx-tui.js');
+    return await runFxTui(term, runSignal, { workspace, prompt });
+  } finally {
+    vm.releaseVmIdle?.();
+  }
+}
+async function runVmCommand(term, args, runSignal) {
+  const vm = await import('./vm64.js');
+  const vmSubcommand = String(args[0] ?? 'attach').toLowerCase();
+  if (args.length > 1 || !['attach', 'boot', 'detach', 'stop', 'status'].includes(vmSubcommand)) {
+    term.writeln(`${SITE_ERR}vm: unknown subcommand "${sanitizeTerminalText(args.join(' '))}"${ANSI_RESET}`);
+    term.writeln(`${SITE_MUTED}Usage: vm [attach|boot|detach|stop|status]${ANSI_RESET}`);
+    term.writeln(`${SITE_MUTED}Ctrl+] or the Detach Linux button detaches; the guest stays running for fx.${ANSI_RESET}`);
+    return true;
+  }
+  if (vmSubcommand === 'status') {
+    vm.vmStatus(term);
+    return true;
+  }
+  if (vmSubcommand === 'stop') return vm.stopVM(term, 'shell');
+  if (vmSubcommand === 'detach') return vm.detachVM();
+  if (vmSubcommand === 'boot') return vm.bootDetachedVM(term);
+  return vm.attachVM(term, runSignal);
 }
 async function runAiCommand(term, args, runSignal) {
   return (await import('./ai.js')).generateOutput(args.join(' '), term, runSignal);
@@ -2415,12 +2497,12 @@ const COMMAND_REGISTRY = [
     name: "vm",
     aliases: [],
     aliasOf: null,
-    plain: "Run Linux in your browser (5–15s to boot)",
+    plain: "Run Linux in your browser (attach, boot, stop)",
     category: "ADDITIONAL",
-    argsSpec: "",
-    examples: ["vm"],
+    argsSpec: "[attach|boot|detach|stop|status]",
+    examples: ["vm", "vm status", "vm boot", "vm stop"],
     helpDisplay: "vm",
-    helpDesc: "Run Linux in your browser (5–15s to boot)",
+    helpDesc: "Run Linux in the browser (attach/boot/stop)",
     helpPos: 18,
     extraHelpRows: [],
     listed: true,
@@ -2430,13 +2512,31 @@ const COMMAND_REGISTRY = [
     run: runVmCommand,
   },
   {
+    name: "fx",
+    aliases: [],
+    aliasOf: null,
+    plain: "fx coding harness in the shared 64-bit Linux VM (v86_64)",
+    category: "ADDITIONAL",
+    argsSpec: "[prompt|status|stop|ls|cat]",
+    examples: ["fx", "fx reply with ok", "fx status", "fx stop", "fx ls", "fx cat hello.txt"],
+    helpDisplay: "fx [prompt]",
+    helpDesc: "fx coding harness (64-bit Linux VM)",
+    helpPos: 34,
+    extraHelpRows: [],
+    listed: true,
+    allow: false,
+    bareOnly: false,
+    aiQueue: false,
+    run: runFxCommand,
+  },
+  {
     name: "ai",
     aliases: ["llm"],
     aliasOf: null,
     plain: "Portfolio AI assistant (Groq cloud default, local option)",
     category: "CORE",
     argsSpec: "<prompt>",
-    examples: ["ai what did Devkumar research?", "ai status", "ai details", "ai sources pcpg analyzer", "ai web latest kernel news"],
+    examples: ["ai what did Devkumar research?", "ai status", "ai details", "ai what is in the guest workspace?", "ai web latest kernel news"],
     helpDisplay: "ai <prompt>",
     helpDesc: "Portfolio AI assistant (Groq/Local); ai status for backend",
     helpPos: 26,

@@ -10,7 +10,7 @@ const ALLOWED_ORIGIN_EXACT = new Set([
   'https://aptitudepi.github.io',
 ]);
 const ALLOWED_ORIGIN_LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
-const BROWSER_ROUTE_PATHS = new Set(['/ai', '/wall', '/api/guestbook', '/ip', '/search', '/weather']);
+const BROWSER_ROUTE_PATHS = new Set(['/ai', '/ai/v1/chat/completions', '/wall', '/api/guestbook', '/ip', '/search', '/weather']);
 
 function isAllowedOrigin(origin) {
   if (typeof origin !== 'string' || origin.length === 0) {
@@ -445,6 +445,62 @@ function maskWallIp(observedIp) {
   return null;
 }
 
+// Groq's streaming parser drops native tool calls for some models (Qwen3.8
+// emits raw XML, gpt-oss trips tool_use_failed), but the same request returns
+// proper OpenAI tool_calls off-stream. Tools therefore go out non-streaming
+// and are re-emitted here as ordinary chat.completion.chunk SSE events.
+function completionToSse(payload) {
+  const choice = payload?.choices?.[0] ?? {};
+  const message = choice.message ?? {};
+  const toolCalls = Array.isArray(message.tool_calls) ? message.tool_calls : [];
+  const base = {
+    id: payload?.id || 'chatcmpl-worker',
+    object: 'chat.completion.chunk',
+    created: payload?.created || Math.floor(Date.now() / 1000),
+    model: payload?.model || 'qwen/qwen3.8-27b',
+  };
+  const chunks = [{
+    ...base,
+    choices: [{ index: 0, delta: { role: 'assistant', content: '' }, finish_reason: null }],
+  }];
+  if (typeof message.content === 'string' && message.content.length > 0) {
+    chunks.push({ ...base, choices: [{ index: 0, delta: { content: message.content }, finish_reason: null }] });
+  }
+  toolCalls.forEach((call, index) => {
+    chunks.push({
+      ...base,
+      choices: [{
+        index: 0,
+        delta: {
+          tool_calls: [{
+            index,
+            id: call.id || `call-${index}`,
+            type: 'function',
+            function: {
+              name: call.function?.name || '',
+              arguments: typeof call.function?.arguments === 'string'
+                ? call.function.arguments
+                : JSON.stringify(call.function?.arguments ?? {}),
+            },
+          }],
+        },
+        finish_reason: null,
+      }],
+    });
+  });
+  const finish = {
+    ...base,
+    choices: [{
+      index: 0,
+      delta: {},
+      finish_reason: choice.finish_reason || (toolCalls.length > 0 ? 'tool_calls' : 'stop'),
+    }],
+  };
+  if (payload?.usage) finish.usage = payload.usage;
+  chunks.push(finish);
+  return `${chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join('')}data: [DONE]\n\n`;
+}
+
 async function handleRequest(request, env, ctx) {
   const url = new URL(request.url);
   const origin = request.headers.get('Origin');
@@ -479,7 +535,11 @@ async function handleRequest(request, env, ctx) {
   // ── 1. Groq AI Gateway Handler (/ai or POST to worker) ──
   // WAVE 9a: the bare-POST fallback is scoped to the root path so POST /wall
   // reaches the guestbook handler below (it was previously swallowed here).
-  if (url.pathname === '/ai' || (url.pathname === '/' && request.method === 'POST' && !url.searchParams.get('url'))) {
+  // `/ai/v1/chat/completions` is the same gateway in OpenAI-compatible form,
+  // used by the lazy libfx page (`/fx/`). It shares the /ai KV limiter,
+  // origin allowlist, and Groq key.
+  const isAiChatCompletions = url.pathname === '/ai/v1/chat/completions';
+  if (url.pathname === '/ai' || isAiChatCompletions || (url.pathname === '/' && request.method === 'POST' && !url.searchParams.get('url'))) {
     // Fail closed when KV is unavailable: /ai spends the owner's Groq quota.
     let aiLimitVerdict = 'unavailable';
     try {
@@ -510,6 +570,12 @@ async function handleRequest(request, env, ctx) {
         });
       }
 
+      // Streaming is the site default; `stream:false` stays available for
+      // OpenAI-compatible clients that need a single JSON response (and for
+      // providers that only parse tool calls off-stream).
+      const wantStream = body.stream !== false;
+      const hasTools = Array.isArray(body.tools) && body.tools.length > 0;
+      const upstreamStream = wantStream && !hasTools;
       const groqResp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: {
@@ -519,17 +585,33 @@ async function handleRequest(request, env, ctx) {
         body: JSON.stringify({
           model: body.model || 'qwen/qwen3.8-27b',
           messages: body.messages,
-          stream: true,
+          stream: upstreamStream,
           max_tokens: body.max_tokens || 1024,
           temperature: body.temperature || 0.2,
+          ...(hasTools ? { tools: body.tools } : {}),
+          ...(body.tool_choice !== undefined ? { tool_choice: body.tool_choice } : {}),
         }),
       });
+
+      if (!groqResp.ok) {
+        return new Response(groqResp.body, {
+          status: groqResp.status,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' },
+        });
+      }
+      if (wantStream && hasTools) {
+        const payload = await groqResp.json();
+        return new Response(completionToSse(payload), {
+          status: 200,
+          headers: { ...corsHeaders, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' },
+        });
+      }
 
       return new Response(groqResp.body, {
         status: groqResp.status,
         headers: {
           ...corsHeaders,
-          'Content-Type': 'text/event-stream',
+          'Content-Type': wantStream ? 'text/event-stream' : 'application/json',
           'Cache-Control': 'no-cache',
         },
       });

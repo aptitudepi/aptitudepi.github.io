@@ -5,15 +5,15 @@ Personal portfolio featuring a browser-based x86 virtual machine, retro terminal
 ## Features
 
 - **Interactive terminal** — Built with [xterm.js](https://xtermjs.org/). Guided and Shell modes, an Explore palette (`⌘K`), ANSI truecolor, tab completion, command correction, pipes (`fortune | cowsay`), and a virtual filesystem. On startup the prompt becomes `db@<city>` from a coarse IP lookup (`ident.me`, then ipapi). The on-device model still loads only when you run `ai`.
-- **x86 VM in browser** — Uses the [v86](https://github.com/copy/v86) WebAssembly emulator to boot a Buildroot Linux image. Runs in the terminal with full serial console. Type `vm` to start.
+- **x86_64 VM in browser** — One [v86_64](https://github.com/portlandhodl/v86_64) WebAssembly VM (Alpine 3.21 x86_64) backs both `vm` and `fx`. `vm` attaches the serial console; `fx` runs the coding TUI against the same `/workspace`. `Ctrl+]` or the **Detach Linux** button returns to the shell without stopping the guest; a detached VM auto-stops after 5 minutes idle. Guest state is in memory only.
 - **Neofetch-style dashboard** — Displays ASCII art (pixel portrait), system info, resume highlights (education, research, work, skills, certs), and a 16-color block palette on boot and via `neofetch` / `cv`.
-- **Portfolio AI assistant** — Type `ai <prompt>` to query the assistant via a Cloudflare Worker proxy to a Groq-hosted cloud model (default), with optional local ONNX models switchable through `ai-model`. Network access is required in both modes. `ai-models` lists available models.
+- **Portfolio AI assistant** — Type `ai <prompt>` to query the assistant via a Cloudflare Worker proxy to a Groq-hosted cloud model (default), with optional local ONNX models switchable through `ai-model`. Cloud prompts about the guest can use read-only `status`/`ls`/`cat` after explicit consent; local models stay answer-only. Network access is required in both modes. `ai-models` lists available models.
 - **Thought orbs** — Dotted 3D marks on a plain 2D canvas, ported from [thinking-orbs](https://github.com/Jakubantalik/thinking-orbs) (MIT). A scan-sweeping globe shows while an `ai` model downloads, then an undulating ribbon tumbles while it generates; the mark in front of `dvxb.io` in the nav bar is a lattice sphere that scrambles and clicks back to solved. Both pause offscreen and fall back to a static frame under `prefers-reduced-motion`.
 - **Hacker News reader** — `hn` fetches and displays the top 30 HN stories with scores and comment counts in a formatted ANSI table.
 - **Weather forecast** — `weather` fetches your location (browser geolocation or IP fallback) and displays current conditions from Open-Meteo. `-f` for Fahrenheit.
 - **Markdown viewer** — `md <url>` opens any markdown URL in a fullscreen rendered viewer (marked + DOMPurify, dark theme, GFM).
 - **CRT / noise overlays** — `crt` toggles scanline overlay, `noise` toggles SVG turbulence grain texture for a retro CRT feel.
-- **Buildroot Linux VM** — Boots a real Linux kernel inside the terminal. Networking via HTTP fetch backend (no raw TCP). 9p virtio filesystem mounts `/mnt` from a static rootfs.
+- **Buildroot Linux VM** — Boots a real Linux kernel inside the terminal. Networking via HTTP fetch backend (no raw TCP). 9p virtio filesystem mounts `/mnt` from a static rootfs. The guest's `exit` restarts its shell (inittab respawn); use `Ctrl+]`/Detach Linux to detach, or `vm stop` to stop.
 - **3D particle background** — Three.js GPU-accelerated particle system with connection lines, mouse interaction, and shader-based rendering.
 - **Scroll animations** — Anime.js powers section reveals on scroll, social link hover effects, skill bar fill animations, and magnetic text.
 - **Aura orbs** — Floating blurred radial gradients that drift behind content sections via CSS animations.
@@ -26,6 +26,8 @@ Personal portfolio featuring a browser-based x86 virtual machine, retro terminal
 - **Agent map** — `/llms.txt`, `/humans.txt`, and `/security.txt`. Unknown paths serve `panic(8)` (`404.html`).
 
 ## Architecture
+
+For the systems view — shell dispatch, AI/RAG, the v86_64 guest, persistence, network trust, and build boundaries — see [docs/architecture.md](docs/architecture.md).
 
 ### Project Structure
 
@@ -43,7 +45,8 @@ Personal portfolio featuring a browser-based x86 virtual machine, retro terminal
 │   ├── main.js             Entry point — initializes all modules
 │   ├── terminal.js         xterm.js setup, mode switching (local/v86)
 │   ├── shell.js            Virtual filesystem, command handler, neofetch, ASCII art
-│   ├── v86-launcher.js     v86 config, boot/stop VM, serial I/O
+│   ├── vm64.js             the one v86_64 VM: lifecycle, serial console, workspace exec
+│   ├── vm-guest.js         read-only status/ls/cat view for the AI guest tools
 │   ├── three-particles.js  Three.js particle system
 │   ├── animations.js       Anime.js scroll reveals, hover effects, skill bars
 │   ├── orb.js              Dotted thought-orb marks (nav bar + AI status)
@@ -60,17 +63,11 @@ Personal portfolio featuring a browser-based x86 virtual machine, retro terminal
 │   ├── resume.pdf          Generated by build-pdf.mjs (not committed)
 │   ├── cv.pdf              Generated by build-pdf.mjs (not committed)
 │   ├── gpg.asc             GPG public key
+│   ├── fx-tui.js           Lazy full-screen fx TUI gateway adapter
+│   ├── libfx/              Vendored libfx 0.0.19 modules + fx-term.wasm
+│   ├── v86_64/             v86_64 engine + minified Alpine x86_64 rootfs + custom bzImage
 │   └── v86/
-│       ├── v86_all.js      v86 emulator library
-│       ├── v86.wasm        v86 WebAssembly binary
-│       ├── seabios.bin     BIOS firmware
-│       ├── vgabios.bin     VGA BIOS firmware
-│       ├── buildroot-bzimage.bin  Buildroot Linux kernel + initrd
-│       ├── 9p-rootfs/      9p virtio shared filesystem
-│       │   ├── src/        Source files for rootfs
-│       │   ├── out/        Generated fs.json + .bin blobs
-│       │   └── rebuild.sh  Regenerate out/ from src/
-│       └── cors-proxy-worker.js  Cloudflare Worker for VM HTTP networking
+│       └── cors-proxy-worker.js  Cloudflare Worker (CORS, /ai, wall)
 └── dvxb.io.7               Man page source for /man/dvxb.io.7
 ```
 
@@ -100,17 +97,26 @@ inside the Pages artifact.
 - **Tab completion** — Tab cycles through command names, VFS paths, and `./`-prefixed files. Bell on no match.
 - **Command history** — Up/down arrows cycle through previous commands. `history` prints the full list.
 
-### x86 VM (`js/v86-launcher.js`)
+### Linux VM (`vm` and `fx`)
 
-- Uses the V86 constructor with WASM, a 64MB heap, NE2000 network via `fetch` backend, 9p filesystem from a static JSON manifest, and BIOS/VGA BIOS/kernel images.
-- Serial I/O: `serial0-output-byte` callback writes to xterm, `serial0-input` sends keystrokes (including control characters) from the terminal.
-- Ctrl+C, Ctrl+D, and other control codes pass through to the VM's serial port.
-- The 9p `host9p on /mnt` boot message is cosmetic — the mount succeeds despite the duplicate-attempt warning. Inside the guest, re-mount idempotently: `mountpoint -q /mnt || mount -t 9p host9p /mnt` (a bare re-mount prints `Device or resource busy`).
+- There is **one** VM: v86_64 running Alpine 3.21 x86_64 (`js/vm64.js`). `vm` attaches its serial console; `fx` runs the host coding TUI against the same guest's `/workspace`. They share one instance and one rootfs.
+- `vm` attaches/boots, `vm boot` boots detached, `Ctrl+]`/Detach Linux detaches, `vm stop` stops, `vm status` reports state. Boot takes ~8 s: the custom bzImage has 9p/virtio built in, there is no initramfs, and the minimal busybox inittab (`init=/sbin/init`) starts `agetty` directly, skipping OpenRC. The rootfs is ~19 MB (1,171 files) plus a 9.8 MB kernel and is served lazily.
+- `fx` boots the same VM if needed, detaches any attached console, runs the libfx TUI, and leaves the VM running after `/quit`. `fx ls` / `fx cat <path>` inspect the shared `/workspace`; `vm` attaching afterward shows the same files.
+- Guest state is memory-only: stop, 5-minute idle auto-stop, or reload loses it. A detached VM stops after five idle minutes. The guest uses a minimal busybox init/`agetty` login on ttyS0 (job control on) and a virtio NIC (HTTP via the Worker; `apk`/`curl` work, TLS/SSH do not).
+- The AI guest tools use the same running VM: at most two read-only `status`/`ls`/`cat` requests, explicit consent before results go to Groq, and no run/write/export path.
+- The old 32-bit v86 engine, image profiles, `vmbridge`, and workspace export/restore are removed. `assets/v86/` now only holds the Cloudflare Worker source.
+
+### fx coding harness (`fx`)
+
+- `fx` launches the vendored libfx 0.0.19 full-screen TUI (`fx-term.wasm`) in the host xterm; `fx <prompt>` opens the TUI and submits the prompt. `fx status`/`fx stop`/`fx ls`/`fx cat` manage and inspect the shared VM.
+- The TUI speaks the AI Gateway v4 protocol, so `assets/fx-tui.js` intercepts the model request, converts it to OpenAI messages/tools, and routes it to the `ai` command's current backend: the site Worker's `/ai/v1/chat/completions` (`openai/gpt-oss-20b`/`120b` native tool models selected with `ai-model 6`/`7`; qwen remains the chat default) or the on-device Transformers.js model (a constrained JSON tool adapter, best with Qwen2.5-0.5B). The Worker holds the Groq key, applies the origin allowlist, and shares the 20/min `/ai` limiter. No key is stored in the page.
+- The shell tool executes in the shared guest: `exec({command, cwd})` writes to the serial console between unique markers; native OpenAI `tool_calls` drive it, not text tags. The agent's `/workspace` files are visible in `vm`.
+- `npm run assert:fx` drives the TUI in headless Chromium against a fake SSE provider with a native tool call and the shared v86_64 workspace; `FX_LIVE=1 npm run assert:fx` runs the same turn against the deployed Worker. See [`docs/libfx.md`](docs/libfx.md).
 
 ### Networking
 
-- The VM uses the v86 `fetch` network backend, which proxies HTTP/HTTPS through the browser's `fetch()` API.
-- A Cloudflare Worker (`cors-proxy-worker.js`) deployed at `0.supernovadkb.workers.dev` acts as a CORS proxy, restricted to an origin allowlist (`dvxb.io`, `www.dvxb.io`, `aptitudepi.github.io`, and `localhost:*`/`127.0.0.1:*` for local dev); every browser route requires an allowlisted `Origin`, `/ai` is KV rate-limited (20/min), `/wall` POSTs are limited to 5/min, `/search` and the `?url=` relay get best-effort in-memory dampers (20/min and 120/min), and `?url=` rejects credentials, non-standard ports, non-HTTP(S) schemes, and literal private/loopback/metadata hosts.
+- The unified v86_64 guest has a virtio NIC (192.168.86.100/24) through the v86 fetch backend; HTTP `curl`/`apk` goes through the Worker (APK is pinned to the main repo; parallel main+community fetches stall the v86 backend), while raw TCP/TLS (SSH, git/pip HTTPS) is not available. Model, search, and wall requests run in the host.
+- A Cloudflare Worker (`cors-proxy-worker.js`) deployed at `0.supernovadkb.workers.dev` acts as a CORS proxy, restricted to an origin allowlist (`dvxb.io`, `www.dvxb.io`, `aptitudepi.github.io`, and `localhost:*`/`127.0.0.1:*` for local dev); every browser route requires an allowlisted `Origin`, `/ai` and its OpenAI-compatible `/ai/v1/chat/completions` alias are KV rate-limited (20/min), `/wall` POSTs are limited to 5/min, `/search` and the `?url=` relay get best-effort in-memory dampers (20/min and 120/min), and `?url=` rejects credentials, non-standard ports, non-HTTP(S) schemes, and literal private/loopback/metadata hosts.
 - Only HTTP/HTTPS is supported — raw TCP (telnet, SSH) is not available due to browser `fetch()` limitations.
 
 ### 3D Particles (`js/three-particles.js`)

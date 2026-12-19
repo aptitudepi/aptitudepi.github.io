@@ -6,6 +6,8 @@
     "snapshot": "node tools/snapshot-terminal.mjs",
     "check:budgets": "node tools/check-budgets.mjs",
     "assert:registry": "node tools/assert-registry.mjs",
+    "assert:ai-guest": "node tools/assert-ai-guest-tools.mjs",
+    "assert:fx": "node tools/assert-fx-terminal.mjs",
     "build:blog": "node tools/build-blog.mjs",
     "build:pagefind": "pagefind --site . --glob 'blog/**/*.html'",
     "assert:rss": "node tools/assert-rss.mjs",

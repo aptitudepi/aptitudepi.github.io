@@ -1,0 +1,10 @@
+#!/bin/sh
+/bin/mount -t proc proc /proc 2>/dev/null
+/bin/mount -t sysfs sys /sys 2>/dev/null
+/bin/mkdir -p /workspace /var/cache/apk
+/bin/hostname localhost
+/sbin/ip link set eth0 up 2>/dev/null
+/sbin/ip addr add 192.168.86.100/24 dev eth0 2>/dev/null
+/sbin/ip route add default via 192.168.86.1 2>/dev/null
+echo 'nameserver 192.168.86.1' > /etc/resolv.conf
+( /sbin/udhcpc -i eth0 -t 3 -T 2 -q >/dev/null 2>&1 & )

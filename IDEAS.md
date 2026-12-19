@@ -4232,3 +4232,17 @@ Append-only spray to round the structured-idea counter (excl. season-III micro-s
 - **Idea:** an "Ask AI" section inside the Ctrl+K palette (`#command-palette`): a one-line ask box under the results list that streams Groq answers (same Worker proxy + RAG context as terminal `ai`) into a palette answer pane, with citations + `ai retry` parity.
 - **Why deferred:** needs endpoint UX thought (streaming inside a modal competes with the command list for space; focus/keyboard contract with arrow navigation unresolved) and cost thought (palette lowers the friction to fire cloud requests — accidental Enters cost real Groq tokens; needs explicit submit + rate guardrails before it exists).
 - **When to revisit:** after the guided Ask-AI first-run flow proves the picker→consent→stream path needs no more iteration; reuse its consent + retry copy verbatim.
+
+## v86 guest image build in GitHub Actions — IDEA ONLY (not implemented)
+
+- **Idea:** a GitHub Actions workflow that builds the Buildroot v86 bzImage and 9p bundle, verifies checksums, smoke-boots the result in the vendored v86 bundle, and uploads it as a workflow artifact or Pages asset.
+- **Why:** the opt-in prototype in `assets/v86/proto/` is hand-built and not hermetic; a pinned, automated build would make future image updates reviewable and repeatable.
+- **Blocked on:** pinning the Buildroot tarball and its SHA-256, pinning the Docker base image by digest (or removing Docker), and verifying every downloaded package input. Only after that can the artifact be called reproducible.
+- **Status:** idea only. No workflow, image rebuild, or default-image change is included in this task.
+
+## Visitor globe — IDEA ONLY (not implemented)
+
+- **Idea:** an interactive 3D globe on the website showing everyone who has visited the site — visitor location dots (city/country level) with an all-time visitor count, optionally exposed as a `/visitors` command or a home-page vignette.
+- **Why:** makes the site's worldwide reach visible and fits the terminal/portfolio motif; the Worker's visitor-city moniker and KV telemetry can supply aggregated locations.
+- **Open questions:** privacy (aggregate city-level only, never raw IPs or per-person histories), data source and retention (Worker KV/Durable Objects; all-time vs recent vs online), rendering and bundle cost (Three.js globe vs CSS/SVG), and bot filtering.
+- **Status:** idea only. Not implemented in this change.

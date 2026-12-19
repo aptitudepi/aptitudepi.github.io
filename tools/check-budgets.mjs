@@ -40,7 +40,28 @@ const BUDGET_TABLE = [
   // feat/blog-dx `ring` art upgrade raises js/ 228,000→229,000 and
   // commands.js 65,000→65,500: the 4-line glyph becomes a 23-line
   // converter-rendered ring-face seal (official art, mono SITE_WHITE).
-  { label: 'js/ total', kind: 'directory', relativePath: 'js', extension: '.js', maxGzipBytes: 233000 },
+  // M1 VM lifecycle raises js/ 233,000→235,000: the state machine, serial
+  // gating and detach/idle status cost real bytes. Node measures 233,069 B,
+  // but CI's Bun gzip measures 233,685 B (2026-12-06), so the ceiling is set
+  // from the Bun number with 1,315 B headroom (2026-12-07).
+  // M2 `vmbridge` (formerly `fx`) prototype-guest bridge raises js/ 235,000→241,000: the lazy
+  // js/vm-bridge.js host protocol/validation/polling module plus the vmbridge
+  // registry/handler. Node measures 238,595 B, Bun 239,228 B (2026-12-07);
+  // the ceiling is set from Bun with 1,772 B headroom.
+  // M3 workspace backup raises js/ 241,000→248,000: the lazy
+  // js/vm-workspace.js archive/validation/rollback module, the launcher
+  // workspace listing, and the vm export/restore handlers. Node measures
+  // 245,775 B, Bun 246,425 B (2026-12-08); the ceiling is set from Bun with
+  // 1,575 B headroom.
+  // M4 AI read-only guest tools raises js/ 248,000→254,000: the strict
+  // js/ai-guest-tools.js parser/consent/result module, the cloud two-pass
+  // orchestration in ai.js, and the bridge-side read-only dispatcher. Node
+  // measures 251,561 B, Bun 252,253 B (2026-12-08); the ceiling is set from
+  // Bun with 1,747 B headroom.
+  // One-v86_64 VM: deleting the 32-bit launcher, image profiles, vmbridge,
+  // and workspace backup, then adding js/vm64.js + js/vm-guest.js, leaves
+  // Node at 242,239 B. Keep 245,000 B headroom.
+  { label: 'js/ total', kind: 'directory', relativePath: 'js', extension: '.js', maxGzipBytes: 245000 },
   // feat/blog-dx `ring` art re-render raises commands.js 65,500→65,600:
   // the 50-wide seal rendered its 700x370 source pixel-faithful (no
   // cell-aspect correction), stretching the oval ~1.8x tall on 1:2
