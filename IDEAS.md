@@ -4246,3 +4246,10 @@ Append-only spray to round the structured-idea counter (excl. season-III micro-s
 - **Why:** makes the site's worldwide reach visible and fits the terminal/portfolio motif; the Worker's visitor-city moniker and KV telemetry can supply aggregated locations.
 - **Open questions:** privacy (aggregate city-level only, never raw IPs or per-person histories), data source and retention (Worker KV/Durable Objects; all-time vs recent vs online), rendering and bundle cost (Three.js globe vs CSS/SVG), and bot filtering.
 - **Status:** idea only. Not implemented in this change.
+
+## Shell-only architecture with opentui — IDEA ONLY (not implemented)
+
+- **Idea:** move from the browser pseudo-shell to a shell-only architecture, rebuilding the current pseudo-shell commands (weather, hn, projects, case, skills, timeline, etc.) as real terminal apps with opentui (https://github.com/anomalyco/opentui) plus coreutils/busybox.
+- **Why:** a real shell gives pipes, job control, and standard tools, sharing one model with `vm`; opentui can render fast keyboard-driven TUIs instead of hand-rolled ANSI command code.
+- **Open questions:** where the shell and apps run (v86_64 guest vs a host/WASI shell), startup cost and image/bundle size, HTTP-only guest networking through the Worker, keeping existing web chrome (palette, matrix/backgrounds) host-side, and how each command migrates without losing its output.
+- **Status:** idea only. Not implemented in this change.
