@@ -19,6 +19,9 @@ There is no separate `/fx/` page and no one-shot `fx-core.wasm` path.
 - `fx cat <path>` — print a file from the shared guest.
 - `?fx-base=http://127.0.0.1:...` — loopback-only development override used
   by the checked-in test.
+- Guest shell: `doom` (or `terminal-doom`) plays the bundled terminal-doom;
+  the pseudo-shell `doom` command boots/attaches this VM and runs
+  `/usr/local/bin/doom`. See [`assets/doom/README.md`](../assets/doom/README.md).
 
 ## Files
 
@@ -30,7 +33,7 @@ There is no separate `/fx/` page and no one-shot `fx-core.wasm` path.
 | `assets/libfx/fx-term.wasm` | 4,610,210 B |
 | `assets/v86_64/build/v86.wasm` | 3,158,226 B |
 | `assets/v86_64/build/libv86.js` | 381,780 B |
-| `assets/v86_64/images/` | minified Alpine 3.21 x86_64 9p rootfs (~19 MB, 1,171 files) + a 9.8 MB custom bzImage |
+| `assets/v86_64/images/` | minified Alpine 3.21 x86_64 9p rootfs (~21 MB, 1,174 files) + a 9.8 MB custom bzImage |
 
 `assets/v86/` now only holds the Cloudflare Worker source; the 32-bit v86
 engine/images are removed. `js/vm64.js` is the only VM loader.
@@ -110,7 +113,7 @@ guest returns `x86_64`, and the next model request carries
 
 - v86_64 boots to a shell in ~8 s: the custom bzImage has 9p/virtio built in,
   there is no initramfs, and the minimal busybox inittab (`init=/sbin/init`)
-  starts `agetty` directly, skipping OpenRC. The rootfs is ~19 MB and is served
+  starts `agetty` directly, skipping OpenRC. The rootfs is ~21 MB and is served
   lazily. A warm page reuses the running VM; `fx stop`/`vm stop` frees it.
 - The serial adapter is line-oriented text; binary output and true separate
   stderr are not available. Fine for fx's shell tool, not a general exec.

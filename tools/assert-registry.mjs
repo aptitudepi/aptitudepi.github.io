@@ -13,11 +13,11 @@
 //     `case`, `skills`, `timeline`, `export`) plus the WAVE 12 `background`
 //     mode switch plus the PR1 introspection set (`host`, `changelog`,
 //     `dmesg`), PR3 `imgcat`, the PR4 `sparkline`, playground `pg`, PR15
-//     `spark`, and the `ring` easter egg execute but stay unlisted:
+//     `spark`, the `ring` easter egg, and `doom` execute but stay unlisted:
 //     COMMANDS keeps 37 so `help` output stays byte-identical to the goldens.
 //   - `google`, `ddg`, `ping` are listed but have no `help` row (as before);
 //     their one-line help lives in the registry and renders via `man`.
-//   - the AI tool allowlist deliberately excludes clear/vm/fx/ai(+llm)/
+//   - the AI tool allowlist deliberately excludes clear/vm/fx/doom/ai(+llm)/
 //     ai-model/md/devmode/guestbook/man, and allows `wall` bare only.
 
 import {
@@ -43,8 +43,8 @@ const LEGACY_ALLOWLIST = new Set([
   'ai-models', 'ai-memory', 'crt', 'noise',
 ]);
 
-const NEVER_ALLOWED = ['clear', 'vm', 'fx', 'ai', 'llm', 'ai-model', 'md', 'devmode', 'guestbook', 'man'];
-const UNLISTED_EXECUTABLE = ['llm', 'guestbook', 'man', 'projects', 'case', 'skills', 'timeline', 'export', 'background', 'host', 'changelog', 'dmesg', 'imgcat', 'sparkline', 'pg', 'spark', 'ring', 'whatis', 'apropos'];
+const NEVER_ALLOWED = ['clear', 'vm', 'fx', 'doom', 'ai', 'llm', 'ai-model', 'md', 'devmode', 'guestbook', 'man'];
+const UNLISTED_EXECUTABLE = ['llm', 'guestbook', 'man', 'projects', 'case', 'skills', 'timeline', 'export', 'background', 'host', 'changelog', 'dmesg', 'imgcat', 'sparkline', 'pg', 'spark', 'ring', 'whatis', 'apropos', 'doom'];
 
 let failureCount = 0;
 

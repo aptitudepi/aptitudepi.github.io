@@ -46,6 +46,7 @@ palette, completion, and the AI tool allowlist.
 - `js/vm-guest.js` — read-only status/ls/cat view for the AI guest tools.
 - `assets/fx-tui.js` — lazy full-screen fx terminal plus the cloud/local transport adapter.
 - `assets/libfx/` — vendored libfx 0.0.19 ESM graph + `fx-term.wasm`.
+- `assets/doom/` — patched terminal-doom source, GPL/MIT licenses, and guest build notes.
 - `assets/v86_64/` — v86_64 engine + Alpine x86_64 9p rootfs.
 - `assets/v86/cors-proxy-worker.js` — the Worker routes.
 
@@ -74,14 +75,22 @@ console flag.
   xterm. Its shell tool executes in the same guest's `/workspace`.
 - `fx ls` / `fx cat <path>` inspect that shared workspace; `vm` attaching
   afterward shows the same files.
+- `doom` boots/attaches the same guest and runs `/usr/local/bin/doom`
+  (terminal-doom) sized to the xterm; the guest shell also has `doom` and
+  `terminal-doom`. It renders 320x200 indexed-PNG Kitty frames (`f=100`)
+  through the vendored `@xterm/addon-image` under xterm 6.1.0-beta.340
+  (`vtExtensions.kittyKeyboard`) over virtio-console port 1
+  (`virtio_console`), falling back to ttyS0; mouse input stays in cell
+  coordinates (`sgr_pixels = false`) with cell-scaled horizontal motion.
 - `js/vm-guest.js` implements the AI's read-only `status`/`ls`/`cat` view of
   the same running VM. It never boots or writes.
 
 The guest image is `assets/v86_64/images/alpine-fs.json` plus the flat 9p
-rootfs (~19 MB, 1,171 files after removing Node, the unused fx binary, modules,
-caches, and Python test data) and a 9.8 MB custom bzImage with 9p/virtio built
-in. There is no initramfs and the minimal busybox inittab (`init=/sbin/init`)
-starts `agetty` directly, skipping OpenRC; boot is ~8 s.
+rootfs (~21 MB, 1,174 files after removing Node, the unused fx binary, modules,
+caches, and Python test data, and adding terminal-doom + the shareware WAD)
+and a 9.8 MB custom bzImage with 9p/virtio built in. There is no initramfs and
+the minimal busybox inittab (`init=/sbin/init`) starts `agetty` directly,
+skipping OpenRC; boot is ~8 s.
 There is no 32-bit v86 path, no image profiles, no `vmbridge`, and no
 export/restore.
 
@@ -139,7 +148,7 @@ Pagefind index, resume/CV/man/PDF pages and runs the registry, budget, RSS,
 card, and worker gates.
 
 The VM/fx checks are local Node/browser checks (`npm run assert:fx`,
-`assert:ai-guest`); they are not wired into `static.yml`.
+`assert:doom`, `assert:ai-guest`); they are not wired into `static.yml`.
 
 The guest image is a minified Alpine 3.21 x86_64 rootfs. The build is not
 hermetic; the flat rootfs is derived from the local v64 image and is checked
@@ -152,6 +161,10 @@ Checked-in checks:
 - `npm run assert:fx` — full-screen fx TUI, native fake tool call, shared
   v86_64 workspace exec, wasm fetch, `/quit`; `FX_LIVE=1` repeats it against
   the deployed Worker.
+- `npm run assert:doom` — static source/rootfs blob checks plus headless
+  Chromium boot of the real page, where pseudo-shell `doom` launches
+  `/usr/local/bin/doom` in the shared guest and renders indexed-PNG Kitty
+  frames over virtio-console port 1.
 - `npm run assert:ai-guest` — tag schema, intent gate, consent text, result
   bounds, cancellation, VM-unavailable behavior, and dispatcher wiring.
 - `npm run assert:registry` — command registry and help consistency.

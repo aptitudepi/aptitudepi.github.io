@@ -3,8 +3,9 @@
 Engine: portlandhodl/v86_64 release assets built from commit c394574 (BSD-2-Clause, see LICENSE).
 
 Guest rootfs: minified Alpine 3.21 x86_64 9p rootfs (Python 3.12, bash, git, apk,
-curl; ~19 MB / 1,171 files). Node, the unused fx binary, kernel modules,
-caches, and Python test data are removed.
+curl, terminal-doom + shareware DOOM WAD + wrapper; ~21 MB / 1,174 files). Node,
+the unused fx binary, kernel modules, caches, and Python test data are removed.
+terminal-doom source, licenses, and build notes: `assets/doom/README.md`.
 
 Kernel: `images/bzImage` is Linux 6.12.120 (GPL-2.0), built from the upstream
 source with the Alpine `virt` config and 9p/virtio/serial/virtio-net/PACKET
