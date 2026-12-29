@@ -2,7 +2,7 @@
 // `vm` attaches its serial console; `fx` runs the host coding TUI against the
 // same guest's /workspace. There is no second (32-bit) VM.
 
-import { setMode, setV86InputHandler, getTerm, returnToShellFromVm } from './terminal.js';
+import { setMode, setV86InputHandler, getTerm, returnToShellFromVm, ensureTerminalImages } from './terminal.js';
 import { isAbortError } from './foreground.js';
 import { runReadOnlyGuestTool as runGuestTool } from './vm-guest.js';
 
@@ -10,7 +10,7 @@ const ENGINE_URL = 'assets/v86_64/build/libv86.js';
 const IMAGE = Object.freeze({
   bios: 'assets/v86_64/bios/seabios.bin',
   vgaBios: 'assets/v86_64/bios/vgabios.bin',
-  basefs: 'assets/v86_64/images/alpine-fs.json',
+  basefs: 'assets/v86_64/images/alpine-fs.json?v=doom-2',
   baseurl: 'assets/v86_64/images/alpine-rootfs-flat',
   bzImage: 'assets/v86_64/images/bzImage',
 });
@@ -247,6 +247,7 @@ function boot(callerSignal) {
       cmdline: 'rw root=host9p rootfstype=9p rootflags=trans=virtio,cache=loose tsc=reliable console=ttyS0 init=/sbin/init',
       disable_keyboard: true,
       disable_speaker: true,
+      virtio_console: true,
     });
     const vm = {
       instance,
@@ -261,6 +262,11 @@ function boot(callerSignal) {
     instance.add_listener('serial0-output-byte', (byte) => {
       if (vm !== current) return;
       appendSerial(vm, String.fromCharCode(byte));
+    });
+    const frameDecoder = new TextDecoder();
+    instance.add_listener('virtio-console1-output-bytes', (bytes) => {
+      if (vm !== current || !attached || !consoleTerm) return;
+      consoleTerm.write(frameDecoder.decode(bytes));
     });
     try {
       await waitForBoot(vm, controller.signal);
@@ -291,8 +297,14 @@ function sendInput(data) {
   current.send(data);
 }
 
-export async function attachVM(term, runSignal) {
+export async function attachVM(term, runSignal, options = {}) {
   const activeTerm = term ?? getTerm();
+  try {
+    await ensureTerminalImages();
+  } catch (error) {
+    console.warn(`guest image support unavailable: ${error?.message ?? error}`);
+  }
+  const launchCommand = typeof options?.command === 'string' ? options.command.trim() : '';
   if (state === 'running' && attached) {
     activeTerm?.writeln('\x1b[38;2;200;180;100mVM is already attached.\x1b[0m');
     return false;
@@ -306,7 +318,7 @@ export async function attachVM(term, runSignal) {
     activeTerm?.write('\r\n');
     takeNotice(activeTerm);
     getTerm()?.focus?.();
-    current.send('\n');
+    current.send(launchCommand ? `\n${launchCommand}\n` : '\n');
     return false;
   }
   // Boot without streaming the full kernel log to xterm (it is long enough
@@ -351,7 +363,7 @@ export async function attachVM(term, runSignal) {
   activeTerm?.write('\r\n');
   takeNotice(activeTerm);
   getTerm()?.focus?.();
-  current.send('\n');
+  current.send(launchCommand ? `\n${launchCommand}\n` : '\n');
   return false;
 }
 export function detachVM() {

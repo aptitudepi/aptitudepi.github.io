@@ -1538,6 +1538,24 @@ async function runVmCommand(term, args, runSignal) {
   if (vmSubcommand === 'boot') return vm.bootDetachedVM(term);
   return vm.attachVM(term, runSignal);
 }
+async function runDoomCommand(term, args, runSignal) {
+  if (args.length > 0) {
+    term.writeln(`${SITE_MUTED}doom: no arguments here; run \`terminal-doom\` in the guest shell to pass flags (e.g. \`-iwad <path>\`)${ANSI_RESET}`);
+    return true;
+  }
+  try {
+    const { ensureTerminalImages } = await import('./terminal.js');
+    await ensureTerminalImages();
+  } catch (error) {
+    term.writeln(`${SITE_ERR}doom: terminal image support unavailable: ${sanitizeTerminalText(error?.message ?? error)}${ANSI_RESET}`);
+    return true;
+  }
+  const vm = await import('./vm64.js');
+  const cols = Math.max(20, Math.floor(Number(term?.cols) || 80));
+  const rows = Math.max(10, Math.floor(Number(term?.rows) || 24));
+  term.writeln(`${SITE_MUTED}Doom controls: arrows/WASD move, f fire, Space use, Ctrl+C quits, Ctrl+] returns to the shell.${ANSI_RESET}`);
+  return vm.attachVM(term, runSignal, { command: `stty rows ${rows} cols ${cols} 2>/dev/null; /usr/local/bin/doom` });
+}
 async function runAiCommand(term, args, runSignal) {
   return (await import('./ai.js')).generateOutput(args.join(' '), term, runSignal);
 }
@@ -1709,23 +1727,9 @@ async function runBackgroundCommand(term, args) {
   }
   return;
 }
-// `imgcat` lazy-loads the vendored sixel decoder + @xterm/image addon from
-// vendor/xterm/ on first use only, then streams the image as one iTerm2
-// inline-image escape (repo-relative paths only; base64 has no newlines).
-const IMGCAT_SIXEL_URL = 'vendor/xterm/sixel-full.js';
-const IMGCAT_ADDON_URL = 'vendor/xterm/xterm-image-addon.js';
+// `imgcat` lazily streams one iTerm2 inline-image escape (repo-relative paths only).
 const IMGCAT_DEFAULT_IMAGE = 'assets/imgcat-sample.png';
 const IMGCAT_PATH_PATTERN = /^(assets|images)\/[\w./-]+\.(png|gif|jpe?g|webp)$/i;
-let imgcatSetupPromise = null;
-function imgcatLoadScript(scriptSrc) {
-  return new Promise((resolveLoad, rejectLoad) => {
-    const scriptTag = document.createElement('script');
-    scriptTag.src = scriptSrc;
-    scriptTag.onload = resolveLoad;
-    scriptTag.onerror = () => rejectLoad(new Error(`load failed: ${scriptSrc}`));
-    document.head.appendChild(scriptTag);
-  });
-}
 async function runImgcatCommand(term, args, runSignal) {
   const targetPath = String(args[0] || IMGCAT_DEFAULT_IMAGE).trim();
   if (!IMGCAT_PATH_PATTERN.test(targetPath) || targetPath.includes('..')) {
@@ -1734,21 +1738,8 @@ async function runImgcatCommand(term, args, runSignal) {
     return;
   }
   try {
-    if (!imgcatSetupPromise) {
-      imgcatSetupPromise = (async () => {
-        await imgcatLoadScript(IMGCAT_SIXEL_URL); // decoder ready before addon registers its sequences
-        await imgcatLoadScript(IMGCAT_ADDON_URL);
-        const ImageAddonCtor = window.ImageAddon?.ImageAddon || window.ImageAddon;
-        const realTerminal = (await import('./terminal.js')).getTerm();
-        if (typeof ImageAddonCtor !== 'function' || !realTerminal || !window.sixel) {
-          throw new Error('inline images not supported in this terminal');
-        }
-        const imageAddon = new ImageAddonCtor();
-        realTerminal.loadAddon(imageAddon);
-        return { realTerminal, imageAddon };
-      })();
-    }
-    await imgcatSetupPromise; // throws with a graceful message if the addon/decoder failed to load
+    const { ensureTerminalImages } = await import('./terminal.js');
+    await ensureTerminalImages();
     const imgResp = await fetch(encodeURI(targetPath), { signal: combinedTimeoutSignal(runSignal, 10000) });
     if (!imgResp.ok) throw new Error(`HTTP ${imgResp.status}`);
     const imgBytes = new Uint8Array(await imgResp.arrayBuffer());
@@ -1757,7 +1748,6 @@ async function runImgcatCommand(term, args, runSignal) {
     term.write(`\r\n\x1b]1337;File=inline=1:${btoa(imgBinary)}\x07\r\n`);
     term.writeln(`${SITE_MUTED}${targetPath} (${imgBytes.length} bytes)${ANSI_RESET}`);
   } catch (imgcatError) {
-    imgcatSetupPromise = null; // a failed load/registration is retried on the next run
     term.writeln(`${SITE_ERR}imgcat: ${imgcatError.message}${ANSI_RESET}`);
     term.writeln(`${SITE_MUTED}Next: check the network and retry \`imgcat\`${ANSI_RESET}`);
   }
@@ -2528,6 +2518,24 @@ const COMMAND_REGISTRY = [
     bareOnly: false,
     aiQueue: false,
     run: runFxCommand,
+  },
+  {
+    name: "doom",
+    aliases: [],
+    aliasOf: null,
+    plain: "Play DOOM in the Linux terminal (terminal-doom)",
+    category: "ADDITIONAL",
+    argsSpec: "",
+    examples: ["doom"],
+    helpDisplay: null,
+    helpDesc: null,
+    helpPos: null,
+    extraHelpRows: [],
+    listed: false,
+    allow: false,
+    bareOnly: false,
+    aiQueue: false,
+    run: runDoomCommand,
   },
   {
     name: "ai",

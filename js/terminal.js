@@ -9,6 +9,8 @@ let inputBuffer = '';
 let bootDone = false;
 let v86InputHandler = null;
 let fxAbortHandler = null;
+let terminalImagesPromise = null;
+let terminalImagesAddon = null;
 
 // WAVE 7 inline suggestions, ghost-only: fish-style ghost text is a pure DOM
 // overlay so the deterministic xterm golden snapshots stay byte-exact.
@@ -531,6 +533,8 @@ function createTerminal(container) {
     // registerDecoration (js/orb.js anchors the AI thought orb to a buffer
     // line with it) is behind xterm's proposed-API flag
     allowProposedApi: true,
+    // kitty keyboard flags (terminal-doom key-release).
+    vtExtensions: { kittyKeyboard: true },
     fontSize: 13,
     fontFamily: "'JetBrains Mono', 'SF Mono', 'Menlo', monospace",
     theme: {
@@ -729,4 +733,40 @@ function getMode() { return mode; }
 function getTerm() { return term; }
 function isBootDone() { return bootDone; }
 
-export { createTerminal, startBoot, setMode, getMode, setV86InputHandler, setFxAbortHandler, getTerm, isBootDone, injectAndSubmitLine, requestTerminalHostRefresh, returnToShellFromVm };
+function loadTerminalImageScript(src) {
+  return new Promise((resolveLoad, rejectLoad) => {
+    const scriptTag = document.createElement('script');
+    scriptTag.src = src;
+    scriptTag.onload = resolveLoad;
+    scriptTag.onerror = () => {
+      scriptTag.remove();
+      rejectLoad(new Error(`load failed: ${src}`));
+    };
+    document.head.appendChild(scriptTag);
+  });
+}
+
+async function ensureTerminalImages() {
+  if (terminalImagesAddon) return terminalImagesAddon;
+  if (!terminalImagesPromise) {
+    terminalImagesPromise = (async () => {
+      await loadTerminalImageScript('vendor/xterm/sixel-full.js');
+      await loadTerminalImageScript('vendor/xterm/xterm-image-addon.js');
+      const ImageAddonCtor = window.ImageAddon?.ImageAddon || window.ImageAddon;
+      const activeTerm = getTerm();
+      if (typeof ImageAddonCtor !== 'function' || !activeTerm || !window.sixel) {
+        throw new Error('inline images not supported in this terminal');
+      }
+      const addon = new ImageAddonCtor();
+      activeTerm.loadAddon(addon);
+      terminalImagesAddon = addon;
+      return addon;
+    })().catch((error) => {
+      terminalImagesPromise = null;
+      throw error;
+    });
+  }
+  return terminalImagesPromise;
+}
+
+export { createTerminal, startBoot, setMode, getMode, setV86InputHandler, setFxAbortHandler, getTerm, isBootDone, injectAndSubmitLine, requestTerminalHostRefresh, returnToShellFromVm, ensureTerminalImages };

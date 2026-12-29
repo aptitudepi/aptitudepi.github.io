@@ -5,7 +5,7 @@ Personal portfolio featuring a browser-based x86 virtual machine, retro terminal
 ## Features
 
 - **Interactive terminal** — Built with [xterm.js](https://xtermjs.org/). Guided and Shell modes, an Explore palette (`⌘K`), ANSI truecolor, tab completion, command correction, pipes (`fortune | cowsay`), and a virtual filesystem. On startup the prompt becomes `db@<city>` from a coarse IP lookup (`ident.me`, then ipapi). The on-device model still loads only when you run `ai`.
-- **x86_64 VM in browser** — One [v86_64](https://github.com/portlandhodl/v86_64) WebAssembly VM (Alpine 3.21 x86_64) backs both `vm` and `fx`. `vm` attaches the serial console; `fx` runs the coding TUI against the same `/workspace`. `Ctrl+]` or the **Detach Linux** button returns to the shell without stopping the guest; a detached VM auto-stops after 5 minutes idle. Guest state is in memory only.
+- **x86_64 VM in browser** — One [v86_64](https://github.com/portlandhodl/v86_64) WebAssembly VM (Alpine 3.21 x86_64) backs `vm`, `fx`, and `doom`. `vm` attaches the serial console; `fx` runs the coding TUI against the same `/workspace`; `doom` boots/attaches and plays DOOM (terminal-doom) via Kitty graphics — the guest shell also has `doom`/`terminal-doom`. `Ctrl+]` or the **Detach Linux** button returns to the shell without stopping the guest; a detached VM auto-stops after 5 minutes idle. Guest state is in memory only.
 - **Neofetch-style dashboard** — Displays ASCII art (pixel portrait), system info, resume highlights (education, research, work, skills, certs), and a 16-color block palette on boot and via `neofetch` / `cv`.
 - **Portfolio AI assistant** — Type `ai <prompt>` to query the assistant via a Cloudflare Worker proxy to a Groq-hosted cloud model (default), with optional local ONNX models switchable through `ai-model`. Cloud prompts about the guest can use read-only `status`/`ls`/`cat` after explicit consent; local models stay answer-only. Network access is required in both modes. `ai-models` lists available models.
 - **Thought orbs** — Dotted 3D marks on a plain 2D canvas, ported from [thinking-orbs](https://github.com/Jakubantalik/thinking-orbs) (MIT). A scan-sweeping globe shows while an `ai` model downloads, then an undulating ribbon tumbles while it generates; the mark in front of `dvxb.io` in the nav bar is a lattice sphere that scrambles and clicks back to solved. Both pause offscreen and fall back to a static frame under `prefers-reduced-motion`.
@@ -65,6 +65,7 @@ For the systems view — shell dispatch, AI/RAG, the v86_64 guest, persistence, 
 │   ├── gpg.asc             GPG public key
 │   ├── fx-tui.js           Lazy full-screen fx TUI gateway adapter
 │   ├── libfx/              Vendored libfx 0.0.19 modules + fx-term.wasm
+│   ├── doom/               terminal-doom patched source, licenses, build notes
 │   ├── v86_64/             v86_64 engine + minified Alpine x86_64 rootfs + custom bzImage
 │   └── v86/
 │       └── cors-proxy-worker.js  Cloudflare Worker (CORS, /ai, wall)
@@ -99,9 +100,10 @@ inside the Pages artifact.
 
 ### Linux VM (`vm` and `fx`)
 
-- There is **one** VM: v86_64 running Alpine 3.21 x86_64 (`js/vm64.js`). `vm` attaches its serial console; `fx` runs the host coding TUI against the same guest's `/workspace`. They share one instance and one rootfs.
-- `vm` attaches/boots, `vm boot` boots detached, `Ctrl+]`/Detach Linux detaches, `vm stop` stops, `vm status` reports state. Boot takes ~8 s: the custom bzImage has 9p/virtio built in, there is no initramfs, and the minimal busybox inittab (`init=/sbin/init`) starts `agetty` directly, skipping OpenRC. The rootfs is ~19 MB (1,171 files) plus a 9.8 MB kernel and is served lazily.
+- There is **one** VM: v86_64 running Alpine 3.21 x86_64 (`js/vm64.js`). `vm` attaches its serial console; `fx` runs the host coding TUI against the same guest's `/workspace`; `doom` boots/attaches and launches `/usr/local/bin/doom` (terminal-doom, also `doom`/`terminal-doom` in the guest shell). They share one instance and one rootfs.
+- `vm` attaches/boots, `vm boot` boots detached, `Ctrl+]`/Detach Linux detaches, `vm stop` stops, `vm status` reports state. Boot takes ~8 s: the custom bzImage has 9p/virtio built in, there is no initramfs, and the minimal busybox inittab (`init=/sbin/init`) starts `agetty` directly, skipping OpenRC. The rootfs is ~21 MB (1,174 files, including terminal-doom and the shareware WAD) plus a 9.8 MB kernel and is served lazily.
 - `fx` boots the same VM if needed, detaches any attached console, runs the libfx TUI, and leaves the VM running after `/quit`. `fx ls` / `fx cat <path>` inspect the shared `/workspace`; `vm` attaching afterward shows the same files.
+- `doom` loads the vendored Kitty image addon under xterm 6.1.0-beta.340 (`vtExtensions.kittyKeyboard`) and sends indexed 320x200 PNG frames (`f=100`) from the guest over a virtio-console port (`virtio_console`, with ttyS0 fallback); mouse input stays in cell coordinates (`sgr_pixels = false`) so aiming is cell-scaled; `npm run assert:doom` verifies the real rootfs end to end. Source/licenses and build notes: [`assets/doom/README.md`](assets/doom/README.md).
 - Guest state is memory-only: stop, 5-minute idle auto-stop, or reload loses it. A detached VM stops after five idle minutes. The guest uses a minimal busybox init/`agetty` login on ttyS0 (job control on) and a virtio NIC (HTTP via the Worker; `apk`/`curl` work, TLS/SSH do not).
 - The AI guest tools use the same running VM: at most two read-only `status`/`ls`/`cat` requests, explicit consent before results go to Groq, and no run/write/export path.
 - The old 32-bit v86 engine, image profiles, `vmbridge`, and workspace export/restore are removed. `assets/v86/` now only holds the Cloudflare Worker source.
